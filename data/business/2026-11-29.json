@@ -1,0 +1,265 @@
+{
+  "date": "2026-11-29",
+  "category": "business",
+  "topic": "sw-kickoff",
+  "subject": "Kicking Off a Deterministic Fault Replay Lab for Cross Reboot Android Failures",
+  "title_ko": "재부팅 경계 Android 장애의 결정론적 Fault Replay Lab 착수 회의",
+  "summary_ko": "Android framework·kernel·BSP·검증 팀이 재부팅과 서비스 재시작을 가로지르는 복합 장애를 동일한 인과 경계에서 재현하기 위한 결정론적 fault-replay lab을 착수합니다. 팀들은 계약 수준 결정론, semantic hook, 하드웨어 확인, 사전 등록, 4단계 증거와 정량 종료 gate를 합의합니다. 모든 인물·조직·단말·platform·hardware revision·build·hook·manifest·log·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Mina Park",
+      "team": "Program and CI"
+    },
+    {
+      "name": "Owen Brooks",
+      "team": "Android Framework"
+    },
+    {
+      "name": "Leila Haddad",
+      "team": "Kernel and BSP"
+    },
+    {
+      "name": "Tomas Novak",
+      "team": "System Validation"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Program Boundary",
+      "title_ko": "참석 확인 및 프로그램 경계",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "Thank you for joining. Program and CI, Android Framework, Kernel and BSP, and System Validation are represented, so we can start. Today we are kicking off a six-week deterministic fault-replay lab for the Aurora handheld platform. Our problem is not a single defect. When a failure crosses a reboot, a native service restart, and a peripheral reset, teams cannot reproduce the same causal sequence twice. We then debate screenshots and timestamps instead of testing a repair. The lab must turn one captured failure recipe into a repeatable experiment without storing customer content. By the end of this meeting, we need a bounded scope, measurable exit criteria, named owners, delivery dates, and a precise follow-up meeting in Korea Standard Time.",
+          "ko": "참석해 주셔서 감사합니다. Program and CI, Android Framework, Kernel and BSP, System Validation 팀이 모두 참석했으므로 시작하겠습니다. 오늘은 Aurora handheld platform을 위한 6주짜리 deterministic fault-replay lab을 착수합니다. 문제는 단일 결함이 아닙니다. 장애가 reboot, native service restart, peripheral reset을 가로지르면 팀들은 같은 인과 순서를 두 번 재현하지 못합니다. 그러면 수정안을 시험하는 대신 screenshot과 timestamp를 두고 논쟁합니다. 이 lab은 고객 content를 저장하지 않으면서 캡처된 장애 recipe 하나를 반복 가능한 실험으로 바꿔야 합니다. 회의가 끝날 때까지 제한된 범위, 측정 가능한 종료 기준, 담당자, 납기, 한국 표준시 기준의 정확한 후속 회의를 정해야 합니다."
+        },
+        {
+          "speaker": "Owen Brooks",
+          "en": "Framework is present. I want to draw the line early: deterministic does not mean every thread runs at the same nanosecond. Android contains asynchronous Binder calls, garbage collection, scheduler variation, and hardware interrupts. If we promise bit-for-bit execution, the pilot will fail for the wrong reason. I propose contract-level determinism. A replay passes when declared injections occur inside their allowed windows, every participating component reports the same causal labels, and the resulting invariants match. For the pilot, framework will cover system_server, package manager, and one vendor-facing Binder service. Applications, media payloads, account state, and arbitrary UI gestures are out of scope. That boundary gives us something falsifiable rather than an attractive but untestable slogan.",
+          "ko": "Framework 팀이 참석했습니다. 먼저 경계를 분명히 하고 싶습니다. deterministic이라는 말은 모든 thread가 같은 nanosecond에 실행된다는 뜻이 아닙니다. Android에는 asynchronous Binder call, garbage collection, scheduler variation, hardware interrupt가 있습니다. bit-for-bit execution을 약속하면 pilot은 잘못된 이유로 실패할 것입니다. 저는 contract-level determinism을 제안합니다. 선언된 injection이 허용된 시간 창 안에서 발생하고, 참여 component가 동일한 causal label을 보고하며, 결과 invariant가 일치하면 replay가 통과합니다. pilot에서 framework는 system_server, package manager, vendor-facing Binder service 하나를 다룹니다. application, media payload, account state, 임의 UI gesture는 범위 밖입니다. 이 경계는 매력적이지만 시험할 수 없는 구호가 아니라 반증 가능한 목표를 줍니다."
+        },
+        {
+          "speaker": "Leila Haddad",
+          "en": "Kernel and BSP are present. My team can instrument power-domain transitions, storage latency injection, IOMMU faults, and a controlled peripheral reset. We cannot guarantee that a regulator edge lands on an identical CPU instruction across boards. We can guarantee that the edge is issued after a named kernel tracepoint, within a declared microsecond envelope, and that the resulting boot identity is recorded. I also need a safety boundary. The injector must be compiled only into engineering builds, require a signed manifest, and reject commands when the device is not connected to the isolated lab controller. No generic debug shell should gain a new power or memory-fault capability. If those controls are accepted, we can expose evidence without turning the replay mechanism into a production attack surface.",
+          "ko": "Kernel and BSP 팀이 참석했습니다. 저희 팀은 power-domain transition, storage latency injection, IOMMU fault, 통제된 peripheral reset을 계측할 수 있습니다. board마다 regulator edge가 동일한 CPU instruction에 도착한다고 보장할 수는 없습니다. 하지만 이름이 지정된 kernel tracepoint 뒤에 선언된 microsecond 범위 안에서 edge를 발생시키고 결과 boot identity를 기록하는 것은 보장할 수 있습니다. 안전 경계도 필요합니다. injector는 engineering build에만 compile되고 signed manifest를 요구하며, device가 격리된 lab controller에 연결되지 않았으면 command를 거부해야 합니다. 일반 debug shell이 새로운 power 또는 memory-fault capability를 얻어서는 안 됩니다. 이 통제가 수용되면 replay mechanism을 production attack surface로 만들지 않으면서 evidence를 제공할 수 있습니다."
+        },
+        {
+          "speaker": "Tomas Novak",
+          "en": "Validation is present. I support a narrow pilot, but repeatability must be quantified before anyone calls the lab useful. We should start with three failure stories: a package commit interrupted by storage delay, a framework service restart during a Binder reply, and a sensor controller reset while the host enters suspend. Each story needs twenty clean baselines and fifty injected attempts on two hardware revisions. I will score injection placement, causal-label completeness, invariant agreement, and terminal outcome. A run with a missing label is not reproducible merely because the visible symptom looks familiar. We also need a negative control where one manifest field is intentionally changed; the lab must detect the mismatch instead of presenting a misleading replay result.",
+          "ko": "Validation 팀이 참석했습니다. 제한된 pilot에는 동의하지만 lab이 유용하다고 부르기 전에 repeatability를 정량화해야 합니다. 세 가지 failure story로 시작합시다. storage delay로 중단되는 package commit, Binder reply 중 framework service restart, host가 suspend에 들어갈 때 sensor controller reset입니다. 각 story는 두 hardware revision에서 clean baseline 20회와 injected attempt 50회가 필요합니다. injection placement, causal-label completeness, invariant agreement, terminal outcome을 점수화하겠습니다. visible symptom이 익숙해 보인다는 이유만으로 label이 누락된 run을 reproducible이라고 해서는 안 됩니다. manifest field 하나를 의도적으로 바꾸는 negative control도 필요하며, lab은 오해를 부르는 replay result를 제시하지 말고 mismatch를 감지해야 합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Current Evidence and Reproduction Gap",
+      "title_ko": "현재 증거 및 재현 공백",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "Let us anchor the investment in evidence. During the last four internal triage exercises, engineers spent 146 combined hours rebuilding timing conditions. Only seven of twenty-three attempts reached the intended boundary, and no two teams used the same definition of success. One script slept for a fixed interval, another watched a log string, and a third asked an operator to disconnect power by hand. The cost is not only time; a repair can appear effective because the trigger moved. I want the pilot to separate trigger fidelity from fix effectiveness. The first question must be, did we recreate the declared causal boundary? Only after that answer is yes should the lab judge whether the candidate repair preserved the invariants.",
+          "ko": "투자의 근거를 evidence에 두겠습니다. 지난 네 번의 내부 triage exercise에서 engineer들은 timing condition을 다시 만드는 데 합계 146시간을 썼습니다. 23번의 시도 중 의도한 boundary에 도달한 것은 7번뿐이었고 두 팀이 같은 success 정의를 사용한 경우가 없었습니다. 한 script는 고정 시간만큼 sleep했고 다른 script는 log string을 감시했으며 세 번째는 operator에게 수동으로 전원을 분리하게 했습니다. 비용은 시간뿐이 아닙니다. trigger가 움직였기 때문에 repair가 효과적인 것처럼 보일 수 있습니다. pilot은 trigger fidelity와 fix effectiveness를 분리해야 합니다. 첫 질문은 선언된 causal boundary를 재현했는가여야 합니다. 그 답이 yes인 뒤에만 lab이 candidate repair가 invariant를 보존했는지 판단해야 합니다."
+        },
+        {
+          "speaker": "Owen Brooks",
+          "en": "The strongest framework evidence comes from a failed package transaction. The journal says the staged directory was durable at event C17, while the service ledger says the commit callback began at C19. In the only useful trace, a storage stall started between those labels and system_server restarted before it published C20. Existing logs use three clocks and lose the transaction identifier after restart. That is why chronological sorting gives us false confidence. We need a causal spine: a boot-scoped replay identifier, a story-scoped operation identifier, monotonically increasing labels defined by the recipe, and parent references when work crosses Binder. Wall time remains diagnostic context, but ordering comes from declared relationships. The framework adapter can emit those fields without package names or file paths.",
+          "ko": "가장 강한 framework evidence는 실패한 package transaction에서 나옵니다. journal에는 staged directory가 event C17에서 durable했다고 기록되어 있고 service ledger에는 commit callback이 C19에서 시작됐다고 기록되어 있습니다. 유용했던 유일한 trace에서는 storage stall이 두 label 사이에서 시작했고 system_server가 C20을 publish하기 전에 재시작했습니다. 기존 log는 세 개의 clock을 사용하며 restart 뒤 transaction identifier를 잃습니다. 그래서 chronological sorting이 잘못된 확신을 줍니다. boot-scoped replay identifier, story-scoped operation identifier, recipe가 정의한 단조 증가 label, Binder를 넘어갈 때의 parent reference로 구성된 causal spine이 필요합니다. wall time은 diagnostic context로 남지만 ordering은 선언된 관계에서 나옵니다. framework adapter는 package name이나 file path 없이 해당 field를 방출할 수 있습니다."
+        },
+        {
+          "speaker": "Leila Haddad",
+          "en": "Our traces support that account, but they also reveal an uncomfortable fact. The storage emulator acknowledged a delay request at host time 8.402 seconds, yet the UFS command we meant to delay had already left the queue on one hardware revision. The script reported success because it logged the request, not the placement. We need hardware-observed acknowledgement. For storage, the kernel hook returns the tracepoint sequence it actually intercepted. For power, the lab controller returns the measured edge and device boot counter. For the sensor reset, firmware returns its reset generation before traffic resumes. If acknowledgement falls outside the envelope, the run is invalid, not failed. That distinction prevents infrastructure noise from being charged to the product repair.",
+          "ko": "저희 trace도 그 설명을 지지하지만 불편한 사실을 보여줍니다. storage emulator가 host time 8.402초에 delay request를 acknowledge했지만 한 hardware revision에서는 지연시키려던 UFS command가 이미 queue를 떠난 뒤였습니다. script는 request를 log했기 때문에 성공이라고 보고했지 placement를 확인한 것이 아닙니다. hardware-observed acknowledgement가 필요합니다. storage에서는 kernel hook이 실제로 intercept한 tracepoint sequence를 반환합니다. power에서는 lab controller가 측정한 edge와 device boot counter를 반환합니다. sensor reset에서는 firmware가 traffic을 재개하기 전에 reset generation을 반환합니다. acknowledgement가 envelope 밖이면 run은 failed가 아니라 invalid입니다. 이 구분은 infrastructure noise가 product repair의 책임으로 계산되는 것을 막습니다."
+        },
+        {
+          "speaker": "Tomas Novak",
+          "en": "I compared nine historical reruns. Visible symptoms matched in six, but only two shared the same precondition, injection boundary, and terminal state. That is our baseline: symptom similarity is sixty-seven percent, while causal equivalence is twenty-two percent. I propose a replay confidence report with four independent rows rather than one green badge. Recipe integrity verifies the signed manifest. Placement fidelity measures the acknowledged envelope. Observation completeness checks all mandatory labels. Outcome agreement evaluates the declared invariants. The dashboard may summarize, but it must not collapse an invalid placement into a product failure or hide a missing observation behind a familiar screenshot. Raw customer logs will not be imported; recipes will contain enumerated states and synthetic identifiers only.",
+          "ko": "historical rerun 9건을 비교했습니다. visible symptom은 6건에서 같았지만 동일한 precondition, injection boundary, terminal state를 공유한 것은 2건뿐이었습니다. 이것이 baseline입니다. symptom similarity는 67%인 반면 causal equivalence는 22%입니다. 하나의 green badge 대신 독립적인 네 개 row가 있는 replay confidence report를 제안합니다. recipe integrity는 signed manifest를 검증하고, placement fidelity는 acknowledge된 envelope를 측정하며, observation completeness는 모든 mandatory label을 확인하고, outcome agreement는 선언된 invariant를 평가합니다. dashboard가 요약할 수는 있지만 invalid placement를 product failure로 합치거나 익숙한 screenshot 뒤에 missing observation을 숨겨서는 안 됩니다. raw customer log는 가져오지 않으며 recipe에는 열거된 state와 synthetic identifier만 포함합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Technical Debate and Replay Contract",
+      "title_ko": "기술 토론 및 재현 계약",
+      "turns": [
+        {
+          "speaker": "Owen Brooks",
+          "en": "Here is the proposed replay contract. A recipe names the platform digest, story version, required preconditions, ordered causal labels, injection target, allowed envelope, observations, invariants, and cleanup action. The runner first verifies the signature and exact artifact set. It then establishes preconditions and waits for label readiness, not a fixed sleep. After an acknowledged injection, every adapter appends to an immutable local transcript. A run reaches one of four terminal classifications: comparable-pass, comparable-fail, infrastructure-invalid, or contract-incomplete. The repair verdict is issued only for comparable runs. I deliberately excluded automatic retry because retry can erase the first divergence. Operators may schedule a new attempt, but the original transcript and classification remain visible and count toward infrastructure health.",
+          "ko": "제안하는 replay contract는 다음과 같습니다. recipe는 platform digest, story version, required precondition, ordered causal label, injection target, allowed envelope, observation, invariant, cleanup action을 지정합니다. runner는 먼저 signature와 정확한 artifact set을 검증합니다. 그다음 fixed sleep이 아니라 label readiness를 기다리며 precondition을 설정합니다. acknowledge된 injection 뒤 모든 adapter는 immutable local transcript에 append합니다. run은 comparable-pass, comparable-fail, infrastructure-invalid, contract-incomplete 중 하나의 terminal classification에 도달합니다. repair verdict는 comparable run에 대해서만 발행됩니다. 자동 retry는 첫 divergence를 지울 수 있으므로 의도적으로 제외했습니다. operator가 새 attempt를 schedule할 수는 있지만 원본 transcript와 classification은 계속 보이고 infrastructure health에 포함됩니다."
+        },
+        {
+          "speaker": "Leila Haddad",
+          "en": "I agree with the classifications, but the manifest cannot command arbitrary tracepoints. Each adapter needs an allowlist compiled with the build, and the manifest should refer to stable semantic hooks rather than symbol addresses. For example, PACKAGE_JOURNAL_DURABLE maps to a reviewed kernel and framework pair; SENSOR_SUSPEND_ARMED maps to a firmware state plus a host tracepoint. The adapter returns its implementation revision in the transcript. If a build changes that mapping, its digest changes and the recipe is no longer comparable until reviewed. We should make the safe path the easy path: unsigned recipe, unknown hook, expired lab certificate, detached controller, or production build all produce an immediate refusal before any fault occurs.",
+          "ko": "classification에는 동의하지만 manifest가 임의 tracepoint를 command해서는 안 됩니다. 각 adapter에는 build와 함께 compile된 allowlist가 필요하며 manifest는 symbol address가 아니라 stable semantic hook을 참조해야 합니다. 예를 들어 PACKAGE_JOURNAL_DURABLE은 review된 kernel·framework pair에 mapping되고 SENSOR_SUSPEND_ARMED는 firmware state와 host tracepoint에 mapping됩니다. adapter는 transcript에 implementation revision을 반환합니다. build가 해당 mapping을 바꾸면 digest가 달라지고 recipe는 review될 때까지 더 이상 comparable하지 않습니다. 안전한 경로를 쉬운 경로로 만들어야 합니다. unsigned recipe, unknown hook, 만료된 lab certificate, 분리된 controller, production build는 fault가 발생하기 전에 즉시 거부되어야 합니다."
+        },
+        {
+          "speaker": "Tomas Novak",
+          "en": "My concern is that teams will tune envelopes until a flaky test turns green. We need pre-registration. Before running a candidate repair, the story owner freezes the hook, envelope, mandatory labels, invariant set, sample count, and exclusion rules. Any change creates a new story version and cannot be merged with previous results. For the package story, placement must land after C17 and before C19 with a maximum observed width of 600 microseconds. For Binder restart, the kill acknowledgement must follow reply serialization and precede client delivery. For sensor reset, the firmware generation must change while host suspend remains armed. These conditions are demanding, but a broad window would reproduce a category, not the failure boundary.",
+          "ko": "팀들이 flaky test가 green이 될 때까지 envelope를 조정할까 우려됩니다. pre-registration이 필요합니다. candidate repair를 실행하기 전에 story owner는 hook, envelope, mandatory label, invariant set, sample count, exclusion rule을 동결합니다. 변경하면 새 story version이 생성되며 이전 결과와 합칠 수 없습니다. package story에서 placement는 C17 뒤 C19 전에 도착해야 하며 관측된 최대 폭은 600 microsecond입니다. Binder restart에서 kill acknowledgement는 reply serialization 뒤 client delivery 전에 있어야 합니다. sensor reset에서는 host suspend가 armed인 동안 firmware generation이 바뀌어야 합니다. 까다로운 조건이지만 넓은 window는 failure boundary가 아니라 category만 재현합니다."
+        },
+        {
+          "speaker": "Mina Park",
+          "en": "We have a useful disagreement: framework wants contract-level determinism, BSP wants hardware acknowledgement, and validation wants frozen envelopes. Those are complementary, not competing. The program decision is a layered replay standard. Layer one proves recipe and artifact identity. Layer two proves placement against the pre-registered semantic hook and envelope. Layer three proves observation completeness across component boundaries. Layer four compares invariants and terminal outcome. No layer may infer a missing lower layer from a matching symptom. We will publish the standard as a versioned schema and three reference stories, not as a universal replay promise. The six-week pilot succeeds only if another engineer can execute a frozen story without oral instructions and obtain an independently checkable classification.",
+          "ko": "유용한 이견이 확인됐습니다. framework는 contract-level determinism을, BSP는 hardware acknowledgement를, validation은 frozen envelope를 원합니다. 이것들은 경쟁 관계가 아니라 상호 보완적입니다. program 결정은 layered replay standard입니다. layer 1은 recipe와 artifact identity를 증명합니다. layer 2는 pre-registered semantic hook과 envelope에 대한 placement를 증명합니다. layer 3은 component boundary를 가로지르는 observation completeness를 증명합니다. layer 4는 invariant와 terminal outcome을 비교합니다. 어떤 layer도 matching symptom을 근거로 누락된 하위 layer를 추론해서는 안 됩니다. 이 standard는 universal replay promise가 아니라 versioned schema와 세 개 reference story로 publish합니다. 다른 engineer가 구두 지시 없이 frozen story를 실행하고 독립적으로 확인 가능한 classification을 얻을 때만 6주 pilot이 성공합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decision, Owners, and Milestones",
+      "title_ko": "결정·담당자 및 마일스톤",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "The kickoff is approved with four guardrails. The pilot stays on isolated engineering devices; recipes use synthetic identifiers; faults require signed manifests and allowlisted hooks; and repair conclusions require comparable runs. I own the charter, risk register, weekly decision log, and access review. The schema draft and story template are due Monday, November 30, 2026, at 15:00 KST. I will freeze pilot scope on Tuesday at 10:00 after each owner acknowledges the exclusions. Any request to add a fourth story, import a field trace, or connect a production-signed device goes to a new scope review. Schedule pressure cannot silently widen the authority of the injector or lower the evidence threshold.",
+          "ko": "착수를 네 가지 guardrail과 함께 승인합니다. pilot은 격리된 engineering device에서만 수행하고, recipe는 synthetic identifier를 사용하며, fault에는 signed manifest와 allowlisted hook이 필요하고, repair 결론에는 comparable run이 필요합니다. 저는 charter, risk register, weekly decision log, access review를 담당합니다. schema draft와 story template은 2026년 11월 30일 월요일 KST 15:00까지입니다. 각 담당자가 제외 범위를 확인한 뒤 화요일 10:00에 pilot scope를 동결합니다. 네 번째 story 추가, field trace import, production-signed device 연결 요청은 새 scope review로 보냅니다. 일정 압력이 injector의 권한을 조용히 넓히거나 evidence threshold를 낮출 수 없습니다."
+        },
+        {
+          "speaker": "Owen Brooks",
+          "en": "I own the causal spine, framework adapter, transcript writer, and package and Binder reference stories. The schema prototype is due December 2 at 18:00 KST. By December 4 at 17:00, I will publish an engineering build that emits boot-scoped replay identifiers, story operation identifiers, parent references, and labels C01 through C24 without package names. Unit tests will cover process death before and after each durable boundary, duplicate labels, missing parents, stale boot identifiers, transcript exhaustion, and cleanup interruption. A framework design review is scheduled for December 7 at 14:00. I will not expose the adapter through ordinary adb; the authenticated runner will use a dedicated local socket available only under the lab SELinux domain.",
+          "ko": "저는 causal spine, framework adapter, transcript writer, package 및 Binder reference story를 담당합니다. schema prototype은 12월 2일 KST 18:00까지입니다. 12월 4일 17:00까지 package name 없이 boot-scoped replay identifier, story operation identifier, parent reference, C01~C24 label을 방출하는 engineering build를 publish합니다. unit test는 각 durable boundary 전후의 process death, duplicate label, missing parent, stale boot identifier, transcript exhaustion, cleanup interruption을 다룹니다. framework design review는 12월 7일 14:00입니다. adapter를 일반 adb에 노출하지 않으며 authenticated runner는 lab SELinux domain에서만 사용할 수 있는 전용 local socket을 사용합니다."
+        },
+        {
+          "speaker": "Leila Haddad",
+          "en": "I own the semantic-hook allowlist, kernel injection adapter, controller protocol, and sensor-reset reference story. The hook mapping proposal is due December 3 at 13:00 KST. An instrumented BSP build for hardware revisions H2 and H3 is due December 8 at 19:00. The isolated controller will report measured edge time, hook sequence, device boot counter, and its own calibration status. A calibration older than twenty-four hours invalidates power-placement runs. I will provide rejection tests for unsigned manifests, altered digests, unknown hooks, expired certificates, disconnected controllers, production builds, repeated commands, and cleanup failure. Security review of the command surface is booked for December 9 at 16:30, and no test proceeds if that review finds a path from the shell domain.",
+          "ko": "저는 semantic-hook allowlist, kernel injection adapter, controller protocol, sensor-reset reference story를 담당합니다. hook mapping proposal은 12월 3일 KST 13:00까지입니다. hardware revision H2와 H3용 instrumented BSP build는 12월 8일 19:00까지입니다. isolated controller는 measured edge time, hook sequence, device boot counter, 자체 calibration status를 보고합니다. calibration이 24시간보다 오래되면 power-placement run은 invalid입니다. unsigned manifest, altered digest, unknown hook, expired certificate, disconnected controller, production build, repeated command, cleanup failure에 대한 rejection test를 제공합니다. command surface security review는 12월 9일 16:30으로 예약됐으며 shell domain에서 오는 경로가 발견되면 어떤 시험도 진행하지 않습니다."
+        },
+        {
+          "speaker": "Tomas Novak",
+          "en": "I own the pre-registration registry, confidence report, independent transcript checker, and the 420-run validation matrix. The matrix contains forty clean baselines and one hundred injected attempts for each story across H2 and H3, plus forty negative controls. Tool qualification begins December 10 at 09:30 KST. A 120-run interim ledger is due December 14 at 20:00, and the complete ledger is due December 18 at 12:00. Exit gates are at least ninety-five percent valid placement, one hundred percent mandatory-label completeness in comparable runs, zero false acceptance of altered manifests, and identical classification from the runner and independent checker. Failed, invalid, and incomplete runs remain separate denominators; none may be deleted from the weekly report.",
+          "ko": "저는 pre-registration registry, confidence report, independent transcript checker, 420-run validation matrix를 담당합니다. matrix는 H2와 H3에서 각 story별 clean baseline 40회와 injected attempt 100회, 그리고 negative control 40회로 구성됩니다. tool qualification은 12월 10일 KST 09:30에 시작합니다. 120-run interim ledger는 12월 14일 20:00까지이고 complete ledger는 12월 18일 12:00까지입니다. exit gate는 valid placement 95% 이상, comparable run의 mandatory-label completeness 100%, altered manifest false acceptance 0건, runner와 independent checker의 classification 동일입니다. failed, invalid, incomplete run은 서로 다른 denominator로 유지하며 weekly report에서 어느 것도 삭제할 수 없습니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Follow-up Reviews and Exit Decision",
+      "title_ko": "후속 검토 및 종료 결정",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "Our first evidence checkpoint is Monday, December 14, 2026, from 21:00 to 21:50 Korea Standard Time. Bring the frozen schema, signed recipe digests, framework and BSP artifact digests, hook mapping revision, controller calibration record, security-review disposition, pre-registration entries, and the 120-run ledger. We will inspect one valid pass, one valid product failure, one infrastructure-invalid run, one contract-incomplete run, and every negative-control rejection available. The checkpoint can narrow the pilot or pause a story, but it cannot waive a guardrail. Decisions will be recorded against evidence IDs during the meeting, and unresolved ownership will receive a named assignee and date before we adjourn.",
+          "ko": "첫 evidence checkpoint는 2026년 12월 14일 월요일 한국 표준시 21:00~21:50입니다. frozen schema, signed recipe digest, framework·BSP artifact digest, hook mapping revision, controller calibration record, security-review disposition, pre-registration entry, 120-run ledger를 가져오십시오. valid pass 1건, valid product failure 1건, infrastructure-invalid run 1건, contract-incomplete run 1건과 가능한 모든 negative-control rejection을 검토합니다. checkpoint에서 pilot을 좁히거나 story를 pause할 수는 있지만 guardrail을 면제할 수는 없습니다. 결정은 회의 중 evidence ID에 연결해 기록하며 unresolved ownership에는 회의 종료 전에 담당자와 날짜를 지정합니다."
+        },
+        {
+          "speaker": "Owen Brooks",
+          "en": "At the checkpoint I will demonstrate that a replay survives system_server restart without confusing a new boot or operation with the old one. The transcript checker will reconstruct parent relationships from bounded fields, not timestamps. I will then alter one framework digest and show that the runner refuses comparison before establishing preconditions. For the package story, comparable-pass means the journal and package database converge on exactly one installed or absent state after cleanup. Comparable-fail means the frozen repair violates that invariant despite valid placement and complete observation. A missing callback, exhausted transcript buffer, or ambiguous parent is contract-incomplete, never evidence that the repair passed. Those distinctions will appear in both the command-line result and the review dashboard.",
+          "ko": "checkpoint에서 system_server restart를 거쳐도 새 boot나 operation을 이전 것과 혼동하지 않고 replay가 유지되는 것을 시연합니다. transcript checker는 timestamp가 아니라 제한된 field로 parent relationship을 재구성합니다. 그다음 framework digest 하나를 바꿔 runner가 precondition을 설정하기 전에 comparison을 거부하는 것을 보여줍니다. package story에서 comparable-pass는 cleanup 뒤 journal과 package database가 정확히 하나의 installed 또는 absent state로 수렴하는 것입니다. comparable-fail은 valid placement와 complete observation에도 frozen repair가 해당 invariant를 위반하는 것입니다. missing callback, exhausted transcript buffer, ambiguous parent는 contract-incomplete이며 repair가 통과했다는 evidence가 아닙니다. 이 구분은 command-line result와 review dashboard 모두에 표시됩니다."
+        },
+        {
+          "speaker": "Leila Haddad",
+          "en": "I will demonstrate each semantic hook on H2 and H3, including measured placement and refusal behavior. Reviewers will see the controller lose calibration, a certificate expire, an unknown hook arrive, and a production build connect; every case must stop before injection. I will also show that cleanup is part of the contract. Storage latency returns to zero, the sensor controller reaches a known generation, and the power harness confirms stable rails before the next attempt. If cleanup cannot be proven, the next run is blocked rather than contaminated by inherited state. The transcript exposes implementation revision and calibration age, but it contains no memory payload, filesystem path, sensor sample, or device serial number.",
+          "ko": "H2와 H3에서 각 semantic hook의 measured placement와 refusal behavior를 시연합니다. reviewer는 controller의 calibration 상실, certificate 만료, unknown hook 도착, production build 연결을 보게 되며 모든 경우 injection 전에 중단되어야 합니다. cleanup도 contract의 일부임을 보여줍니다. 다음 attempt 전에 storage latency가 0으로 돌아오고 sensor controller가 알려진 generation에 도달하며 power harness가 stable rail을 확인합니다. cleanup을 증명할 수 없으면 inherited state로 다음 run을 오염시키지 않고 차단합니다. transcript는 implementation revision과 calibration age를 노출하지만 memory payload, filesystem path, sensor sample, device serial number는 포함하지 않습니다."
+        },
+        {
+          "speaker": "Tomas Novak",
+          "en": "The final adopt, extend, or stop review is Friday, December 18, 2026, from 16:00 to 17:00 Korea Standard Time. Adoption requires all four exit gates, complete records for 420 runs, independent classification agreement, security sign-off, privacy review, and successful execution by an engineer who did not author the story. Extend is allowed only for a named infrastructure deficiency with a fixed test plan and no weakened threshold. Stop applies if altered manifests are accepted, production isolation fails, classifications cannot be reproduced, or the valid-placement rate remains below ninety-five percent. We will decide separately for each reference story and for the shared runner. No aggregate percentage may conceal a failed safety control.",
+          "ko": "최종 adopt, extend, stop review는 2026년 12월 18일 금요일 한국 표준시 16:00~17:00입니다. adoption에는 네 개 exit gate 모두, 420회 run의 complete record, independent classification agreement, security sign-off, privacy review, story를 작성하지 않은 engineer의 성공적인 실행이 필요합니다. extend는 threshold를 낮추지 않은 채 이름이 지정된 infrastructure deficiency와 고정 test plan이 있을 때만 허용합니다. altered manifest가 수락되거나 production isolation이 실패하거나 classification을 재현할 수 없거나 valid-placement rate가 95% 미만이면 stop입니다. 각 reference story와 shared runner를 별도로 결정합니다. 어떤 aggregate percentage도 실패한 safety control을 숨길 수 없습니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "draw the line early",
+      "meaning_ko": "초기에 경계를 명확히 하다",
+      "usage_ko": "범위와 기대치를 일찍 제한할 때",
+      "example": "Framework is present. I want to draw the line early: deterministic does not mean every thread runs at the same nanosecond. Android contains asynchronous Binder calls, garbage collection, scheduler variation, and hardware interrupts. If we promise bit-for-bit execution, the pilot will fail for the wrong reason. I propose contract-level determinism. A replay passes when declared injections occur inside their allowed windows, every participating component reports the same causal labels, and the resulting invariants match. For the pilot, framework will cover system_server, package manager, and one vendor-facing Binder service. Applications, media payloads, account state, and arbitrary UI gestures are out of scope. That boundary gives us something falsifiable rather than an attractive but untestable slogan.",
+      "practice": "We should draw the line early before the prototype becomes a product commitment."
+    },
+    {
+      "phrase": "contract-level determinism",
+      "meaning_ko": "계약 수준의 결정론",
+      "usage_ko": "완전 동일 실행 대신 검증 가능한 계약을 정할 때",
+      "example": "Framework is present. I want to draw the line early: deterministic does not mean every thread runs at the same nanosecond. Android contains asynchronous Binder calls, garbage collection, scheduler variation, and hardware interrupts. If we promise bit-for-bit execution, the pilot will fail for the wrong reason. I propose contract-level determinism. A replay passes when declared injections occur inside their allowed windows, every participating component reports the same causal labels, and the resulting invariants match. For the pilot, framework will cover system_server, package manager, and one vendor-facing Binder service. Applications, media payloads, account state, and arbitrary UI gestures are out of scope. That boundary gives us something falsifiable rather than an attractive but untestable slogan.",
+      "practice": "The scheduler test needs contract-level determinism rather than identical instruction timing."
+    },
+    {
+      "phrase": "falsifiable",
+      "meaning_ko": "반증 가능한",
+      "usage_ko": "성공·실패를 객관적으로 시험할 수 있음을 말할 때",
+      "example": "Framework is present. I want to draw the line early: deterministic does not mean every thread runs at the same nanosecond. Android contains asynchronous Binder calls, garbage collection, scheduler variation, and hardware interrupts. If we promise bit-for-bit execution, the pilot will fail for the wrong reason. I propose contract-level determinism. A replay passes when declared injections occur inside their allowed windows, every participating component reports the same causal labels, and the resulting invariants match. For the pilot, framework will cover system_server, package manager, and one vendor-facing Binder service. Applications, media payloads, account state, and arbitrary UI gestures are out of scope. That boundary gives us something falsifiable rather than an attractive but untestable slogan.",
+      "practice": "Define a falsifiable exit condition for the migration."
+    },
+    {
+      "phrase": "anchor the investment in evidence",
+      "meaning_ko": "투자의 근거를 증거에 두다",
+      "usage_ko": "새 투자의 필요성을 데이터로 설명할 때",
+      "example": "Let us anchor the investment in evidence. During the last four internal triage exercises, engineers spent 146 combined hours rebuilding timing conditions. Only seven of twenty-three attempts reached the intended boundary, and no two teams used the same definition of success. One script slept for a fixed interval, another watched a log string, and a third asked an operator to disconnect power by hand. The cost is not only time; a repair can appear effective because the trigger moved. I want the pilot to separate trigger fidelity from fix effectiveness. The first question must be, did we recreate the declared causal boundary? Only after that answer is yes should the lab judge whether the candidate repair preserved the invariants.",
+      "practice": "Let us anchor the investment in evidence from the incident queue."
+    },
+    {
+      "phrase": "separate trigger fidelity from fix effectiveness",
+      "meaning_ko": "트리거 충실도와 수정 효과를 분리하다",
+      "usage_ko": "재현 품질과 수정 성능을 구분할 때",
+      "example": "Let us anchor the investment in evidence. During the last four internal triage exercises, engineers spent 146 combined hours rebuilding timing conditions. Only seven of twenty-three attempts reached the intended boundary, and no two teams used the same definition of success. One script slept for a fixed interval, another watched a log string, and a third asked an operator to disconnect power by hand. The cost is not only time; a repair can appear effective because the trigger moved. I want the pilot to separate trigger fidelity from fix effectiveness. The first question must be, did we recreate the declared causal boundary? Only after that answer is yes should the lab judge whether the candidate repair preserved the invariants.",
+      "practice": "The experiment must separate trigger fidelity from fix effectiveness."
+    },
+    {
+      "phrase": "causal spine",
+      "meaning_ko": "인과 관계의 중심축",
+      "usage_ko": "여러 로그를 연결하는 식별·순서 구조를 설명할 때",
+      "example": "The strongest framework evidence comes from a failed package transaction. The journal says the staged directory was durable at event C17, while the service ledger says the commit callback began at C19. In the only useful trace, a storage stall started between those labels and system_server restarted before it published C20. Existing logs use three clocks and lose the transaction identifier after restart. That is why chronological sorting gives us false confidence. We need a causal spine: a boot-scoped replay identifier, a story-scoped operation identifier, monotonically increasing labels defined by the recipe, and parent references when work crosses Binder. Wall time remains diagnostic context, but ordering comes from declared relationships. The framework adapter can emit those fields without package names or file paths.",
+      "practice": "Use a causal spine to connect callbacks across the restart."
+    },
+    {
+      "phrase": "hardware-observed acknowledgement",
+      "meaning_ko": "하드웨어가 관측한 확인",
+      "usage_ko": "실제 fault 발생 위치를 하드웨어 증거로 확인할 때",
+      "example": "Our traces support that account, but they also reveal an uncomfortable fact. The storage emulator acknowledged a delay request at host time 8.402 seconds, yet the UFS command we meant to delay had already left the queue on one hardware revision. The script reported success because it logged the request, not the placement. We need hardware-observed acknowledgement. For storage, the kernel hook returns the tracepoint sequence it actually intercepted. For power, the lab controller returns the measured edge and device boot counter. For the sensor reset, firmware returns its reset generation before traffic resumes. If acknowledgement falls outside the envelope, the run is invalid, not failed. That distinction prevents infrastructure noise from being charged to the product repair.",
+      "practice": "Require hardware-observed acknowledgement before scoring the run."
+    },
+    {
+      "phrase": "pre-registration",
+      "meaning_ko": "사전 등록",
+      "usage_ko": "시험 전에 조건과 평가 기준을 동결할 때",
+      "example": "My concern is that teams will tune envelopes until a flaky test turns green. We need pre-registration. Before running a candidate repair, the story owner freezes the hook, envelope, mandatory labels, invariant set, sample count, and exclusion rules. Any change creates a new story version and cannot be merged with previous results. For the package story, placement must land after C17 and before C19 with a maximum observed width of 600 microseconds. For Binder restart, the kill acknowledgement must follow reply serialization and precede client delivery. For sensor reset, the firmware generation must change while host suspend remains armed. These conditions are demanding, but a broad window would reproduce a category, not the failure boundary.",
+      "practice": "Pre-registration prevents us from tuning the threshold after seeing results."
+    },
+    {
+      "phrase": "layered replay standard",
+      "meaning_ko": "계층형 재현 표준",
+      "usage_ko": "여러 증거 단계를 독립적으로 검증할 때",
+      "example": "We have a useful disagreement: framework wants contract-level determinism, BSP wants hardware acknowledgement, and validation wants frozen envelopes. Those are complementary, not competing. The program decision is a layered replay standard. Layer one proves recipe and artifact identity. Layer two proves placement against the pre-registered semantic hook and envelope. Layer three proves observation completeness across component boundaries. Layer four compares invariants and terminal outcome. No layer may infer a missing lower layer from a matching symptom. We will publish the standard as a versioned schema and three reference stories, not as a universal replay promise. The six-week pilot succeeds only if another engineer can execute a frozen story without oral instructions and obtain an independently checkable classification.",
+      "practice": "Adopt a layered replay standard for the cross-team investigation."
+    },
+    {
+      "phrase": "make the safe path the easy path",
+      "meaning_ko": "안전한 경로를 쉬운 경로로 만들다",
+      "usage_ko": "안전 설계를 기본 동작으로 만들 때",
+      "example": "I agree with the classifications, but the manifest cannot command arbitrary tracepoints. Each adapter needs an allowlist compiled with the build, and the manifest should refer to stable semantic hooks rather than symbol addresses. For example, PACKAGE_JOURNAL_DURABLE maps to a reviewed kernel and framework pair; SENSOR_SUSPEND_ARMED maps to a firmware state plus a host tracepoint. The adapter returns its implementation revision in the transcript. If a build changes that mapping, its digest changes and the recipe is no longer comparable until reviewed. We should make the safe path the easy path: unsigned recipe, unknown hook, expired lab certificate, detached controller, or production build all produce an immediate refusal before any fault occurs.",
+      "practice": "Defaults should make the safe path the easy path."
+    },
+    {
+      "phrase": "one of four terminal classifications",
+      "meaning_ko": "네 가지 최종 분류 중 하나",
+      "usage_ko": "모든 실행이 명확한 종료 상태를 갖게 할 때",
+      "example": "Here is the proposed replay contract. A recipe names the platform digest, story version, required preconditions, ordered causal labels, injection target, allowed envelope, observations, invariants, and cleanup action. The runner first verifies the signature and exact artifact set. It then establishes preconditions and waits for label readiness, not a fixed sleep. After an acknowledged injection, every adapter appends to an immutable local transcript. A run reaches one of four terminal classifications: comparable-pass, comparable-fail, infrastructure-invalid, or contract-incomplete. The repair verdict is issued only for comparable runs. I deliberately excluded automatic retry because retry can erase the first divergence. Operators may schedule a new attempt, but the original transcript and classification remain visible and count toward infrastructure health.",
+      "practice": "Every request must reach one of four terminal classifications."
+    },
+    {
+      "phrase": "cannot waive a guardrail",
+      "meaning_ko": "안전 경계를 면제할 수 없다",
+      "usage_ko": "일정 때문에 통제를 포기하지 않을 때",
+      "example": "Our first evidence checkpoint is Monday, December 14, 2026, from 21:00 to 21:50 Korea Standard Time. Bring the frozen schema, signed recipe digests, framework and BSP artifact digests, hook mapping revision, controller calibration record, security-review disposition, pre-registration entries, and the 120-run ledger. We will inspect one valid pass, one valid product failure, one infrastructure-invalid run, one contract-incomplete run, and every negative-control rejection available. The checkpoint can narrow the pilot or pause a story, but it cannot waive a guardrail. Decisions will be recorded against evidence IDs during the meeting, and unresolved ownership will receive a named assignee and date before we adjourn.",
+      "practice": "A deadline cannot waive a guardrail in the security review."
+    },
+    {
+      "phrase": "remain separate denominators",
+      "meaning_ko": "서로 다른 분모로 유지하다",
+      "usage_ko": "서로 다른 결과 유형을 합치지 않을 때",
+      "example": "I own the pre-registration registry, confidence report, independent transcript checker, and the 420-run validation matrix. The matrix contains forty clean baselines and one hundred injected attempts for each story across H2 and H3, plus forty negative controls. Tool qualification begins December 10 at 09:30 KST. A 120-run interim ledger is due December 14 at 20:00, and the complete ledger is due December 18 at 12:00. Exit gates are at least ninety-five percent valid placement, one hundred percent mandatory-label completeness in comparable runs, zero false acceptance of altered manifests, and identical classification from the runner and independent checker. Failed, invalid, and incomplete runs remain separate denominators; none may be deleted from the weekly report.",
+      "practice": "Timeouts and product failures must remain separate denominators."
+    },
+    {
+      "phrase": "against evidence IDs",
+      "meaning_ko": "증거 ID를 기준으로",
+      "usage_ko": "결정을 추적 가능한 증거에 연결할 때",
+      "example": "Our first evidence checkpoint is Monday, December 14, 2026, from 21:00 to 21:50 Korea Standard Time. Bring the frozen schema, signed recipe digests, framework and BSP artifact digests, hook mapping revision, controller calibration record, security-review disposition, pre-registration entries, and the 120-run ledger. We will inspect one valid pass, one valid product failure, one infrastructure-invalid run, one contract-incomplete run, and every negative-control rejection available. The checkpoint can narrow the pilot or pause a story, but it cannot waive a guardrail. Decisions will be recorded against evidence IDs during the meeting, and unresolved ownership will receive a named assignee and date before we adjourn.",
+      "practice": "Record each release decision against evidence IDs."
+    },
+    {
+      "phrase": "No aggregate percentage may conceal a failed safety control",
+      "meaning_ko": "어떤 종합 비율도 실패한 안전 통제를 숨길 수 없다",
+      "usage_ko": "평균 수치로 치명적 실패를 가리지 못하게 할 때",
+      "example": "The final adopt, extend, or stop review is Friday, December 18, 2026, from 16:00 to 17:00 Korea Standard Time. Adoption requires all four exit gates, complete records for 420 runs, independent classification agreement, security sign-off, privacy review, and successful execution by an engineer who did not author the story. Extend is allowed only for a named infrastructure deficiency with a fixed test plan and no weakened threshold. Stop applies if altered manifests are accepted, production isolation fails, classifications cannot be reproduced, or the valid-placement rate remains below ninety-five percent. We will decide separately for each reference story and for the shared runner. No aggregate percentage may conceal a failed safety control.",
+      "practice": "No aggregate percentage may conceal a failed safety control in certification."
+    }
+  ]
+}
