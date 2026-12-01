@@ -1,0 +1,265 @@
+{
+  "date": "2026-12-02",
+  "category": "business",
+  "topic": "sw-status",
+  "subject": "Reviewing eSIM Provisioning Timeouts during Modem NV Compaction",
+  "title_ko": "Modem NV Compaction 중 eSIM Provisioning Timeout 현황 회의",
+  "summary_ko": "반복적인 eSIM profile 정리 뒤 modem nonvolatile storage compaction과 Android timeout이 겹쳐 server·modem·UI 상태가 불일치하는 문제를 검토하는 가상의 릴리스 현황 회의입니다. 팀들은 transaction lineage, read-only phase query, RECONCILING 상태와 정량 release gate를 결정합니다. 모든 인물·조직·단말·profile·server·modem·build·package·journal·log·결함·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Minji Park",
+      "team": "Release Status"
+    },
+    {
+      "name": "Owen Blake",
+      "team": "Android Telephony"
+    },
+    {
+      "name": "Priya Nair",
+      "team": "Modem Integration"
+    },
+    {
+      "name": "Gabriel Costa",
+      "team": "Provisioning QA"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Status Objective",
+      "title_ko": "참석 확인 및 현황 목표",
+      "turns": [
+        {
+          "speaker": "Minji Park",
+          "en": "Release Status, Android Telephony, Modem Integration, and Provisioning QA are represented. We need a release decision for build R104, not another general investigation. Forty-one certification devices completed an eSIM download but displayed failure after repeated profile deletion and installation. Some devices recovered after a reboot, while others showed the new profile on the subscription server but not in Android settings. Today we must reconcile those views, identify which component owns each transition, and decide whether R104 can continue. I need a current severity, affected sequence, evidence gaps, containment, durable correction, named owners, deadlines, and a follow-up meeting with an explicit time zone.",
+          "ko": "Release Status, Android Telephony, Modem Integration, Provisioning QA 팀이 참석했습니다. 일반적인 조사를 반복하는 것이 아니라 R104 build의 release decision이 필요합니다. 인증 단말 41대에서 eSIM download를 완료했지만 profile 삭제와 설치를 반복한 뒤 failure가 표시되었습니다. 일부 단말은 reboot 뒤 복구됐고 다른 단말은 subscription server에 새 profile이 있지만 Android settings에는 보이지 않았습니다. 오늘 각 관점을 조정하고 각 transition의 책임 component를 식별하며 R104가 계속 진행할 수 있는지 결정해야 합니다. 현재 severity, 영향 sequence, evidence gap, containment, durable correction, 담당자, deadline, 명확한 time zone의 후속 회의가 필요합니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "Android Telephony is present. The framework receives a successful package-download callback, then waits ninety seconds for the modem to confirm profile inventory and activation state. On affected runs, inventory is unavailable during that window, so the framework marks the operation failed and permits the user to retry. The retry is dangerous because the server-side package has already been consumed and the modem may still be committing it. Our status machine treats timeout as a terminal outcome when it is actually an unknown outcome. However, extending the timeout alone would only move the symptom. We need a way to distinguish queued, committing, committed, activated, and rolled back states across process restarts.",
+          "ko": "Android Telephony 팀이 참석했습니다. framework는 package-download 성공 callback을 받은 뒤 modem이 profile inventory와 activation state를 확인할 때까지 90초를 기다립니다. 영향 run에서는 해당 window 동안 inventory를 사용할 수 없어 framework가 operation을 failed로 표시하고 사용자 retry를 허용합니다. server-side package는 이미 소비됐고 modem은 여전히 commit 중일 수 있으므로 retry는 위험합니다. 우리 status machine은 실제로 unknown outcome인 timeout을 terminal outcome으로 처리합니다. timeout 연장만으로는 symptom 발생 시점을 옮길 뿐입니다. process restart를 넘어 queued, committing, committed, activated, rolled back state를 구분할 방법이 필요합니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "Modem Integration is present. The modem log shows a nonvolatile storage compaction beginning after the third profile deletion. Compaction holds the profile-directory write lock while it copies live records into a new segment and verifies the checksum. The package data arrives before compaction starts, but its directory entry cannot become visible until the lock is released. Median lock time is thirty-eight seconds; the worst cold-flash sample took 143 seconds. The modem does not discard the package, yet its current API returns BUSY for both an absent profile and a profile whose directory publication is pending. That ambiguity makes the framework's conclusion understandable, but it does not make the conclusion correct.",
+          "ko": "Modem Integration 팀이 참석했습니다. modem log에는 세 번째 profile 삭제 뒤 nonvolatile storage compaction이 시작된 것으로 나타납니다. compaction은 live record를 새 segment로 복사하고 checksum을 검증하는 동안 profile-directory write lock을 유지합니다. package data는 compaction 시작 전에 도착하지만 directory entry는 lock이 해제될 때까지 보이지 않습니다. lock time 중앙값은 38초이고 가장 느린 cold-flash sample은 143초였습니다. modem은 package를 버리지 않지만 현재 API는 profile 부재와 directory publication 대기 모두에 BUSY를 반환합니다. 이 모호성 때문에 framework의 결론은 이해할 수 있지만 올바른 결론은 아닙니다."
+        },
+        {
+          "speaker": "Gabriel Costa",
+          "en": "Provisioning QA is present. We have reproduced the issue only after a specific maintenance history: install two test profiles, delete both, reboot once, install a third profile, delete it, and immediately download a fourth while the battery is below twenty percent. Twenty-seven of thirty cold-flash devices reproduced; none of thirty fresh-storage controls did. Network latency was matched with a local subscription-server simulator, so the cloud latency hypothesis is weak. Still, our current ledger cannot prove whether every downloaded package reached durable modem storage because framework, modem, and server identifiers are different. Before we call this a compaction defect, we need transaction lineage that survives every boundary.",
+          "ko": "Provisioning QA 팀이 참석했습니다. 특정 maintenance history 뒤에만 문제를 재현했습니다. test profile 2개를 설치하고 모두 삭제한 뒤 한 번 reboot하고, 세 번째 profile을 설치·삭제한 직후 battery 20% 미만에서 네 번째 profile을 download하는 순서입니다. cold-flash 단말 30대 중 27대에서 재현됐고 fresh-storage control 30대에서는 한 건도 없었습니다. local subscription-server simulator로 network latency를 맞췄으므로 cloud latency hypothesis는 약합니다. 그러나 framework, modem, server identifier가 달라 현재 ledger로는 모든 downloaded package가 durable modem storage에 도달했는지 증명할 수 없습니다. compaction defect로 판단하기 전에 모든 boundary를 통과하는 transaction lineage가 필요합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Evidence and State Reconciliation",
+      "title_ko": "증거 및 상태 조정",
+      "turns": [
+        {
+          "speaker": "Minji Park",
+          "en": "Let us define the authoritative facts at each boundary. The server can prove package issuance and final acknowledgement, but it cannot prove modem publication. The modem can prove journal receipt, data durability, directory publication, and activation, but it cannot infer what Android displayed. Android can prove user intent, callback order, and UI state, but a local timeout cannot revoke a server receipt. We will not collapse these into one success flag. I want a reconciliation table with one row per attempt and separate columns for server receipt, modem journal phase, directory visibility, activation, framework state, UI message, and recovery result. A blank cell remains unknown rather than inheriting a neighboring value.",
+          "ko": "각 boundary의 authoritative fact를 정의합시다. server는 package issuance와 final acknowledgement를 증명할 수 있지만 modem publication은 증명할 수 없습니다. modem은 journal receipt, data durability, directory publication, activation을 증명할 수 있지만 Android가 표시한 내용은 추론할 수 없습니다. Android는 user intent, callback order, UI state를 증명할 수 있지만 local timeout이 server receipt를 취소할 수는 없습니다. 이를 하나의 success flag로 합치지 않겠습니다. attempt마다 한 row를 두고 server receipt, modem journal phase, directory visibility, activation, framework state, UI message, recovery result를 별도 column으로 둔 reconciliation table이 필요합니다. blank cell은 인접 값을 상속하지 않고 unknown으로 남습니다."
+        },
+        {
+          "speaker": "Gabriel Costa",
+          "en": "QA will build that table from synchronized captures. Each attempt will begin with a test harness nonce. The simulator will echo it in issuance and acknowledgement records; Android will persist it before download; the modem adapter will bind it to its journal sequence once package receipt begins. We will also capture storage occupancy, compaction generation, battery level, temperature, reboot history, and profile count. A run is valid only when all three clocks have a synchronization marker within five milliseconds and no log buffer overflows. An invalid capture stays visible and stays in the denominator for evidence completeness, although it is excluded from latency percentiles. Rerunning cannot erase the original result.",
+          "ko": "QA는 synchronized capture로 해당 table을 만들겠습니다. 각 attempt는 test harness nonce로 시작합니다. simulator는 issuance와 acknowledgement record에 이를 echo하고 Android는 download 전에 이를 persist하며 modem adapter는 package receipt가 시작되면 journal sequence에 bind합니다. storage occupancy, compaction generation, battery level, temperature, reboot history, profile count도 capture합니다. 세 clock 모두 5ms 이내의 synchronization marker를 가지고 log buffer overflow가 없을 때만 valid run입니다. invalid capture는 latency percentile에서는 제외되지만 evidence completeness의 denominator와 기록에는 남습니다. 재실행이 원래 result를 지울 수 없습니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I can expose a read-only operation-status query keyed by the bound nonce. It will return NOT_SEEN, RECEIVED_VOLATILE, DURABLE_PENDING_DIRECTORY, PUBLISHED_DISABLED, ACTIVATING, ACTIVE, or ROLLED_BACK, plus compaction generation and the last transition counter. The query must not acquire the profile-directory write lock, or diagnosis would lengthen the stall. I also propose moving compaction out of the installation critical path by reserving one directory slot before package receipt. That reduces risk, but it cannot be the first experiment because it changes both timing and capacity. We should first add observation, then test publication deferral, and only then evaluate reserved capacity as a separate correction.",
+          "ko": "bound nonce를 key로 사용하는 read-only operation-status query를 제공할 수 있습니다. NOT_SEEN, RECEIVED_VOLATILE, DURABLE_PENDING_DIRECTORY, PUBLISHED_DISABLED, ACTIVATING, ACTIVE, ROLLED_BACK와 compaction generation, 마지막 transition counter를 반환합니다. query가 profile-directory write lock을 획득하면 diagnosis가 stall을 늘리므로 그렇게 해서는 안 됩니다. package receipt 전에 directory slot 하나를 예약해 compaction을 installation critical path 밖으로 옮기는 방안도 제안합니다. 이는 risk를 줄이지만 timing과 capacity를 모두 바꾸므로 첫 experiment가 될 수 없습니다. 먼저 observation을 추가하고 publication deferral을 시험한 뒤 reserved capacity를 별도 correction으로 평가해야 합니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "The framework will persist the nonce, requested profile class, server receipt digest, and last confirmed modem phase in device-protected storage before exposing progress to the UI. On timeout, it will enter RECONCILING rather than FAILED. In that state, the download button is disabled for the same profile, but the user may leave settings or reboot. After restart, the framework queries status using the nonce and advances only from explicit modem evidence. NOT_SEEN permits a fresh request after server reconciliation; DURABLE_PENDING_DIRECTORY shows a truthful waiting message; PUBLISHED_DISABLED offers activation; ACTIVE completes silently. There must be no blind retry and no inference from elapsed time alone.",
+          "ko": "framework는 UI에 progress를 노출하기 전에 nonce, requested profile class, server receipt digest, 마지막 confirmed modem phase를 device-protected storage에 persist합니다. timeout 시 FAILED가 아니라 RECONCILING으로 들어갑니다. 이 state에서는 동일 profile의 download button이 disabled되지만 사용자는 settings를 나가거나 reboot할 수 있습니다. restart 뒤 framework는 nonce로 status를 query하고 명시적인 modem evidence로만 advance합니다. NOT_SEEN이면 server reconciliation 뒤 fresh request를 허용하고 DURABLE_PENDING_DIRECTORY는 사실에 맞는 waiting message를 표시하며 PUBLISHED_DISABLED는 activation을 제공하고 ACTIVE는 조용히 완료합니다. blind retry나 경과 시간만으로 하는 inference는 없어야 합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Disagreement and Corrective Options",
+      "title_ko": "이견 및 수정 대안",
+      "turns": [
+        {
+          "speaker": "Minji Park",
+          "en": "We have three corrective options. Option one raises the framework timeout to three minutes and changes nothing else. It is small but leaves reboot recovery and ambiguous BUSY semantics unresolved. Option two adds transaction lineage, the modem status query, and the RECONCILING state, while keeping current compaction behavior. It fixes truthfulness and duplicate requests but may leave a long wait. Option three also reserves a directory slot and schedules compaction before capacity becomes critical. It targets latency but changes modem storage policy late in the release. I want each team to state which option it supports for R104, which belongs in the next baseline, and what evidence would change that position.",
+          "ko": "세 가지 corrective option이 있습니다. option 1은 framework timeout을 3분으로 늘리고 다른 것은 바꾸지 않습니다. 작은 변경이지만 reboot recovery와 모호한 BUSY semantics가 해결되지 않습니다. option 2는 transaction lineage, modem status query, RECONCILING state를 추가하고 현재 compaction behavior는 유지합니다. truthfulness와 duplicate request를 고치지만 긴 wait가 남을 수 있습니다. option 3은 directory slot을 예약하고 capacity가 critical해지기 전에 compaction을 schedule합니다. latency를 겨냥하지만 release 후반에 modem storage policy를 바꿉니다. 각 팀은 R104에서 지지하는 option, 다음 baseline으로 넘길 option, 입장을 바꿀 evidence를 말해 주십시오."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "Telephony supports option two for R104 and rejects option one. A longer timer would reduce visible failures in our current sample, yet it would still produce false failure on slower flash and could keep a user waiting without an honest state. Option two gives us a monotonic state contract. The framework must never move backward from a confirmed durable phase, and a process restart must reconstruct exactly the same next action. I would support option three later if Modem Integration proves that reservation cannot starve emergency profile operations, leak deleted records, or reduce supported profile capacity. For R104, correctness of state takes priority over optimizing the tail.",
+          "ko": "Telephony는 R104에 option 2를 지지하고 option 1은 거부합니다. timer 연장은 현재 sample의 visible failure를 줄이지만 더 느린 flash에서는 여전히 false failure를 만들고 정직한 state 없이 사용자를 기다리게 할 수 있습니다. option 2는 monotonic state contract를 제공합니다. framework는 confirmed durable phase에서 뒤로 이동해서는 안 되며 process restart 뒤에도 정확히 같은 next action을 재구성해야 합니다. reservation이 emergency profile operation을 굶기거나 deleted record를 leak하거나 supported profile capacity를 줄이지 않음을 Modem Integration이 증명하면 option 3을 나중에 지지하겠습니다. R104에서는 tail 최적화보다 state correctness가 우선입니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "Modem Integration supports option two with one condition: status values are evidence, not commands. Repeated queries must not advance a journal, clear an error, trigger compaction, or activate a profile. We can implement the query and nonce binding without changing on-flash layout by using the existing journal extension field. Option three should remain a controlled R105 study because reservation changes garbage-collection thresholds and power-loss recovery. I disagree with labeling all 143-second cases defective before we establish a documented budget. The storage operation is bounded and eventually completes. The defect is that upper layers cannot observe its progress and incorrectly open a competing transaction.",
+          "ko": "Modem Integration은 한 가지 조건으로 option 2를 지지합니다. status value는 command가 아니라 evidence입니다. 반복 query가 journal을 advance하거나 error를 clear하거나 compaction을 trigger하거나 profile을 activate해서는 안 됩니다. 기존 journal extension field를 사용하면 on-flash layout을 바꾸지 않고 query와 nonce binding을 구현할 수 있습니다. option 3은 garbage-collection threshold와 power-loss recovery를 바꾸므로 controlled R105 study로 남겨야 합니다. documented budget을 정하기 전에 143초 case 모두를 defect라고 부르는 데 동의하지 않습니다. storage operation은 bounded되고 결국 완료됩니다. defect는 upper layer가 progress를 관찰하지 못하고 competing transaction을 잘못 여는 데 있습니다."
+        },
+        {
+          "speaker": "Gabriel Costa",
+          "en": "QA supports option two for correctness, but I do not want eventual completion to become an unlimited release claim. A user can reasonably wait, yet the system needs an operational ceiling and a recovery branch. I propose a 180-second publication budget at the ninety-ninth percentile for the stressed history, plus a five-minute hard ceiling. Beyond five minutes, the framework remains in RECONCILING, exports a reason-coded support record, and prevents another download until explicit server and modem reconciliation. It must not delete the journal or reboot the modem automatically. If option two meets correctness but misses the publication budget, R104 may proceed only with a scoped maintenance note and an R105 latency commitment.",
+          "ko": "QA는 correctness를 위해 option 2를 지지하지만 eventual completion이 무제한 release claim이 되어서는 안 됩니다. 사용자가 기다릴 수는 있지만 system에는 operational ceiling과 recovery branch가 필요합니다. stressed history의 99 percentile publication budget을 180초로, hard ceiling을 5분으로 제안합니다. 5분을 넘으면 framework는 RECONCILING에 남고 reason-coded support record를 export하며 명시적인 server와 modem reconciliation 전까지 다른 download를 막습니다. journal을 삭제하거나 modem을 자동 reboot해서는 안 됩니다. option 2가 correctness를 충족하지만 publication budget을 놓치면 scoped maintenance note와 R105 latency commitment가 있을 때만 R104를 진행할 수 있습니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decision, Owners, and Deadlines",
+      "title_ko": "결정·담당자 및 기한",
+      "turns": [
+        {
+          "speaker": "Minji Park",
+          "en": "The decision is option two for R104, with option three moved to an R105 experiment. R104 remains on release hold until the lineage, status query, RECONCILING state, and recovery ledger pass their gates. A false success, false failure, duplicate package request, backward state transition, or untracked profile is a hard hold. Publication latency above 180 seconds is a performance exception requiring review; any case beyond five minutes without a stable reason code is also a hard hold. We will keep correctness and latency in separate scorecards. A clean average latency cannot offset one duplicated package, and a fully reconciled slow attempt does not become a correctness failure merely because it exceeds the performance target. Support instructions must tell an operator to collect the nonce-scoped record and wait for reconciliation; they may not advise repeated downloads, profile deletion, modem reset, or factory reset. I own the release record, exception review, carrier communication draft, and final go or hold decision. No metric may combine fresh-storage controls with stressed-history devices. The selected framework and modem digests will be frozen together so neither package can inherit approval when paired with an untested counterpart.",
+          "ko": "결정은 R104에 option 2를 적용하고 option 3은 R105 experiment로 옮기는 것입니다. lineage, status query, RECONCILING state, recovery ledger가 gate를 통과할 때까지 R104는 release hold입니다. false success, false failure, duplicate package request, backward state transition, untracked profile은 hard hold입니다. publication latency 180초 초과는 review가 필요한 performance exception이고 stable reason code 없이 5분을 넘는 case도 hard hold입니다. correctness와 latency는 별도 scorecard로 유지합니다. 양호한 average latency가 duplicate package 1건을 상쇄할 수 없으며 완전히 reconcile된 느린 attempt가 performance target을 넘었다는 이유만으로 correctness failure가 되지는 않습니다. support instruction은 operator가 nonce-scoped record를 수집하고 reconciliation을 기다리도록 안내해야 하며 반복 download, profile 삭제, modem reset, factory reset을 권고해서는 안 됩니다. 저는 release record, exception review, carrier communication draft, final go 또는 hold decision을 담당합니다. 어떤 metric도 fresh-storage control과 stressed-history device를 합쳐서는 안 됩니다. 선택한 framework와 modem digest를 함께 동결하여 어느 package도 시험하지 않은 counterpart와 조합될 때 approval을 상속하지 않게 합니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "I own the framework persistence, state reconstruction, UI messages, duplicate-request guard, and server-reconciliation adapter. Patch T1047 is due December 2 at 18:00 KST, and the integration build is due December 3 at 14:00. By December 3 at 20:00, I will deliver unit tests for timeout, process death, device reboot, NOT_SEEN, every durable phase, stale callback, duplicate tap, server receipt mismatch, and rollback. The UI will say that installation is still being verified; it will not promise activation or blame the network. Telemetry is limited to nonce hash, phase, duration, reason code, and build identifiers, with no activation code or subscriber identity.",
+          "ko": "저는 framework persistence, state reconstruction, UI message, duplicate-request guard, server-reconciliation adapter를 담당합니다. patch T1047은 12월 2일 KST 18:00까지이며 integration build는 12월 3일 14:00까지입니다. 12월 3일 20:00까지 timeout, process death, device reboot, NOT_SEEN, 모든 durable phase, stale callback, duplicate tap, server receipt mismatch, rollback unit test를 제공합니다. UI는 installation을 아직 verification 중이라고 표시하며 activation을 약속하거나 network 탓으로 돌리지 않습니다. telemetry는 nonce hash, phase, duration, reason code, build identifier로 제한하고 activation code나 subscriber identity는 포함하지 않습니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I own the nonce binding, nonblocking status query, phase definitions, transition counter, and journal durability tests. Modem package M1043 is due December 3 at 11:00 KST with an interface specification and diagnostic decoder. By December 4 at 17:00, I will provide power-cut tests at every transition, repeated-query tests, journal wrap, checksum failure, compaction restart, and exhausted-capacity behavior. The query must complete within fifty milliseconds at the ninety-ninth percentile even during compaction. Any phase that cannot be derived from durable evidence returns UNKNOWN with a reason; it must not guess ACTIVE from a successful package receipt. R105 reservation results are excluded from the R104 release evidence.",
+          "ko": "저는 nonce binding, nonblocking status query, phase definition, transition counter, journal durability test를 담당합니다. modem package M1043은 interface specification과 diagnostic decoder를 포함해 12월 3일 KST 11:00까지입니다. 12월 4일 17:00까지 모든 transition의 power-cut test, repeated-query test, journal wrap, checksum failure, compaction restart, exhausted-capacity behavior를 제공합니다. query는 compaction 중에도 99 percentile 50ms 이내에 완료되어야 합니다. durable evidence에서 derive할 수 없는 phase는 reason과 함께 UNKNOWN을 반환하며 successful package receipt만으로 ACTIVE를 추측해서는 안 됩니다. R105 reservation result는 R104 release evidence에서 제외합니다."
+        },
+        {
+          "speaker": "Gabriel Costa",
+          "en": "I own the synchronized ledger, server simulator, stressed-history preparation, control fleet, power interruption matrix, and independent state audit. Smoke testing starts December 4 at 20:00 KST. A 600-attempt interim ledger is due December 6 at 16:00, and the complete 1,800-attempt ledger is due December 8 at 18:00. The matrix crosses fresh and stressed storage, warm and cold flash, battery above and below twenty percent, normal completion, process death, reboot, and power removal. Every attempt must end in one reconciled state with matching server, modem, framework, and UI evidence. Failed and invalid attempts remain visible, and a changed package digest restarts affected cells.",
+          "ko": "저는 synchronized ledger, server simulator, stressed-history preparation, control fleet, power interruption matrix, independent state audit를 담당합니다. smoke testing은 12월 4일 KST 20:00에 시작합니다. 600-attempt interim ledger는 12월 6일 16:00까지이며 complete 1,800-attempt ledger는 12월 8일 18:00까지입니다. matrix는 fresh 및 stressed storage, warm 및 cold flash, battery 20% 이상 및 미만, normal completion, process death, reboot, power removal을 교차합니다. 모든 attempt는 server, modem, framework, UI evidence가 일치하는 하나의 reconciled state로 끝나야 합니다. failed 및 invalid attempt는 계속 표시하며 package digest가 바뀌면 영향받는 cell을 다시 시작합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Evidence Review and Release Call",
+      "title_ko": "증거 검토 및 릴리스 결정",
+      "turns": [
+        {
+          "speaker": "Minji Park",
+          "en": "The evidence checkpoint is Sunday, December 6, 2026, from 19:30 to 20:15 Korea Standard Time. Bring the 600-attempt ledger, all unknown outcomes, transaction-lineage examples, state diagrams, package digests, power-cut records, privacy review, and publication-latency distributions separated by storage history. We will trace one normal activation, one timeout recovered after reboot, one NOT_SEEN reconciliation, one rollback, and the slowest valid publication from user intent to final UI. Each unresolved action leaves with one owner and one deadline. The checkpoint may approve additional testing, but it cannot waive missing lineage or reinterpret an unknown outcome as success.",
+          "ko": "evidence checkpoint는 2026년 12월 6일 일요일 한국 표준시 19:30~20:15입니다. 600-attempt ledger, 모든 unknown outcome, transaction-lineage example, state diagram, package digest, power-cut record, privacy review, storage history별 publication-latency distribution을 가져오십시오. normal activation 1건, reboot 뒤 복구된 timeout 1건, NOT_SEEN reconciliation 1건, rollback 1건, user intent부터 final UI까지 가장 느린 valid publication을 trace합니다. 각 unresolved action에는 담당자 한 명과 deadline 하나를 지정합니다. checkpoint에서 추가 test를 승인할 수 있지만 missing lineage를 면제하거나 unknown outcome을 success로 재해석할 수 없습니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "At the checkpoint I will kill the telephony process during each modem phase, reboot during RECONCILING, and replay a stale callback from an earlier nonce. The UI and persisted state must converge on the modem evidence without opening a second package request. I will also demonstrate server receipt mismatch: the framework must stop, preserve both records, and request reconciliation instead of choosing the newer timestamp. A support export will show phase history and reason codes without revealing the activation code or subscriber identity. Disabling telemetry must not change local state behavior. That proves the recovery contract is functional rather than dependent on reporting.",
+          "ko": "checkpoint에서 각 modem phase 동안 telephony process를 kill하고 RECONCILING 중 reboot하며 이전 nonce의 stale callback을 replay하겠습니다. UI와 persisted state는 두 번째 package request를 열지 않고 modem evidence로 converge해야 합니다. server receipt mismatch도 시연합니다. framework는 newer timestamp를 선택하지 말고 중단한 뒤 두 record를 보존하고 reconciliation을 요청해야 합니다. support export는 activation code나 subscriber identity를 노출하지 않고 phase history와 reason code를 보여줍니다. telemetry를 disable해도 local state behavior는 바뀌지 않아야 합니다. 이를 통해 recovery contract가 reporting에 의존하지 않고 기능함을 증명합니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I will show that status queries remain read-only under compaction, power loss, and journal recovery. We will issue one hundred queries during the write-lock interval and verify identical transition counters until a real state change occurs. Then we will cut power after durable package receipt but before directory publication; after boot, the query must return DURABLE_PENDING_DIRECTORY with the same nonce and compaction generation. A corrupted journal checksum must return UNKNOWN_CHECKSUM and block activation, not roll back silently. Finally, we will compare the diagnostic decoder against raw records on five samples so the evidence tool cannot create a more favorable state than the modem actually stored.",
+          "ko": "status query가 compaction, power loss, journal recovery 중에도 read-only임을 보여주겠습니다. write-lock interval 동안 query 100회를 실행하고 실제 state change가 발생할 때까지 동일한 transition counter를 확인합니다. 그런 다음 durable package receipt 뒤 directory publication 전에 power를 차단합니다. boot 뒤 query는 동일 nonce와 compaction generation을 가진 DURABLE_PENDING_DIRECTORY를 반환해야 합니다. corrupted journal checksum은 activation을 막고 UNKNOWN_CHECKSUM을 반환해야 하며 조용히 rollback해서는 안 됩니다. 마지막으로 sample 5개에서 diagnostic decoder와 raw record를 비교해 evidence tool이 modem이 실제 저장한 것보다 유리한 state를 만들 수 없음을 확인합니다."
+        },
+        {
+          "speaker": "Gabriel Costa",
+          "en": "The final go or hold review is Tuesday, December 8, 2026, from 20:00 to 20:45 Korea Standard Time. R104 advances only if all 1,800 attempts reconcile, hard-hold counts are zero, duplicate requests are zero, state never moves backward, the status-query latency budget passes, and independent audit agrees with every sampled phase. Publication above 180 seconds must be quantified and accepted by Release Status; no valid attempt may exceed five minutes without a stable reason. Otherwise R104 remains held and the previous telephony package stays in the release. The published decision will cite framework and modem digests, simulator version, storage cohorts, ledger digest, and every approved performance exception.",
+          "ko": "최종 go 또는 hold review는 2026년 12월 8일 화요일 한국 표준시 20:00~20:45입니다. 1,800 attempt가 모두 reconcile되고 hard-hold count 0건, duplicate request 0건, backward state transition 0건이며 status-query latency budget을 통과하고 independent audit가 모든 sampled phase와 일치할 때만 R104가 진행됩니다. 180초 초과 publication은 정량화되고 Release Status가 승인해야 하며 valid attempt가 stable reason 없이 5분을 넘어서는 안 됩니다. 그렇지 않으면 R104는 hold 상태로 남고 이전 telephony package가 release에 유지됩니다. published decision은 framework 및 modem digest, simulator version, storage cohort, ledger digest, 승인된 모든 performance exception을 인용합니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "reconcile those views",
+      "meaning_ko": "서로 다른 관점을 조정하다",
+      "usage_ko": "여러 시스템의 상태를 일치시킬 때",
+      "example": "Release Status, Android Telephony, Modem Integration, and Provisioning QA are represented. We need a release decision for build R104, not another general investigation. Forty-one certification devices completed an eSIM download but displayed failure after repeated profile deletion and installation. Some devices recovered after a reboot, while others showed the new profile on the subscription server but not in Android settings. Today we must reconcile those views, identify which component owns each transition, and decide whether R104 can continue. I need a current severity, affected sequence, evidence gaps, containment, durable correction, named owners, deadlines, and a follow-up meeting with an explicit time zone.",
+      "practice": "We need to reconcile those views before publishing the incident report."
+    },
+    {
+      "phrase": "unknown outcome",
+      "meaning_ko": "결과 미확정 상태",
+      "usage_ko": "성공이나 실패를 증명할 수 없을 때",
+      "example": "Android Telephony is present. The framework receives a successful package-download callback, then waits ninety seconds for the modem to confirm profile inventory and activation state. On affected runs, inventory is unavailable during that window, so the framework marks the operation failed and permits the user to retry. The retry is dangerous because the server-side package has already been consumed and the modem may still be committing it. Our status machine treats timeout as a terminal outcome when it is actually an unknown outcome. However, extending the timeout alone would only move the symptom. We need a way to distinguish queued, committing, committed, activated, and rolled back states across process restarts.",
+      "practice": "Treat a timed-out payment as an unknown outcome until the ledger is checked."
+    },
+    {
+      "phrase": "transaction lineage",
+      "meaning_ko": "거래 추적 계보",
+      "usage_ko": "경계를 넘는 동일 작업을 추적할 때",
+      "example": "Provisioning QA is present. We have reproduced the issue only after a specific maintenance history: install two test profiles, delete both, reboot once, install a third profile, delete it, and immediately download a fourth while the battery is below twenty percent. Twenty-seven of thirty cold-flash devices reproduced; none of thirty fresh-storage controls did. Network latency was matched with a local subscription-server simulator, so the cloud latency hypothesis is weak. Still, our current ledger cannot prove whether every downloaded package reached durable modem storage because framework, modem, and server identifiers are different. Before we call this a compaction defect, we need transaction lineage that survives every boundary.",
+      "practice": "Preserve transaction lineage across the service restart."
+    },
+    {
+      "phrase": "authoritative facts",
+      "meaning_ko": "권위 있는 사실",
+      "usage_ko": "각 component가 직접 증명할 수 있는 사실을 구분할 때",
+      "example": "Let us define the authoritative facts at each boundary. The server can prove package issuance and final acknowledgement, but it cannot prove modem publication. The modem can prove journal receipt, data durability, directory publication, and activation, but it cannot infer what Android displayed. Android can prove user intent, callback order, and UI state, but a local timeout cannot revoke a server receipt. We will not collapse these into one success flag. I want a reconciliation table with one row per attempt and separate columns for server receipt, modem journal phase, directory visibility, activation, framework state, UI message, and recovery result. A blank cell remains unknown rather than inheriting a neighboring value.",
+      "practice": "Separate authoritative facts from assumptions in the review."
+    },
+    {
+      "phrase": "A blank cell remains unknown",
+      "meaning_ko": "빈 칸은 미확정으로 남는다",
+      "usage_ko": "누락된 증거를 추정값으로 채우지 않을 때",
+      "example": "Let us define the authoritative facts at each boundary. The server can prove package issuance and final acknowledgement, but it cannot prove modem publication. The modem can prove journal receipt, data durability, directory publication, and activation, but it cannot infer what Android displayed. Android can prove user intent, callback order, and UI state, but a local timeout cannot revoke a server receipt. We will not collapse these into one success flag. I want a reconciliation table with one row per attempt and separate columns for server receipt, modem journal phase, directory visibility, activation, framework state, UI message, and recovery result. A blank cell remains unknown rather than inheriting a neighboring value.",
+      "practice": "A blank cell remains unknown in the compliance matrix."
+    },
+    {
+      "phrase": "stays in the denominator",
+      "meaning_ko": "분모에 계속 포함된다",
+      "usage_ko": "무효나 실패 결과를 통계에서 숨기지 않을 때",
+      "example": "QA will build that table from synchronized captures. Each attempt will begin with a test harness nonce. The simulator will echo it in issuance and acknowledgement records; Android will persist it before download; the modem adapter will bind it to its journal sequence once package receipt begins. We will also capture storage occupancy, compaction generation, battery level, temperature, reboot history, and profile count. A run is valid only when all three clocks have a synchronization marker within five milliseconds and no log buffer overflows. An invalid capture stays visible and stays in the denominator for evidence completeness, although it is excluded from latency percentiles. Rerunning cannot erase the original result.",
+      "practice": "Every interrupted run stays in the denominator."
+    },
+    {
+      "phrase": "nonblocking status query",
+      "meaning_ko": "비차단 상태 조회",
+      "usage_ko": "진행 중 작업을 방해하지 않는 조회를 말할 때",
+      "example": "I own the nonce binding, nonblocking status query, phase definitions, transition counter, and journal durability tests. Modem package M1043 is due December 3 at 11:00 KST with an interface specification and diagnostic decoder. By December 4 at 17:00, I will provide power-cut tests at every transition, repeated-query tests, journal wrap, checksum failure, compaction restart, and exhausted-capacity behavior. The query must complete within fifty milliseconds at the ninety-ninth percentile even during compaction. Any phase that cannot be derived from durable evidence returns UNKNOWN with a reason; it must not guess ACTIVE from a successful package receipt. R105 reservation results are excluded from the R104 release evidence.",
+      "practice": "Use a nonblocking status query during database maintenance."
+    },
+    {
+      "phrase": "There must be no blind retry",
+      "meaning_ko": "무조건 재시도해서는 안 된다",
+      "usage_ko": "결과 확인 없이 작업을 반복하지 않을 때",
+      "example": "The framework will persist the nonce, requested profile class, server receipt digest, and last confirmed modem phase in device-protected storage before exposing progress to the UI. On timeout, it will enter RECONCILING rather than FAILED. In that state, the download button is disabled for the same profile, but the user may leave settings or reboot. After restart, the framework queries status using the nonce and advances only from explicit modem evidence. NOT_SEEN permits a fresh request after server reconciliation; DURABLE_PENDING_DIRECTORY shows a truthful waiting message; PUBLISHED_DISABLED offers activation; ACTIVE completes silently. There must be no blind retry and no inference from elapsed time alone.",
+      "practice": "There must be no blind retry after an ambiguous response."
+    },
+    {
+      "phrase": "monotonic state contract",
+      "meaning_ko": "단조 상태 계약",
+      "usage_ko": "확정 상태가 이전 단계로 되돌아가지 않게 할 때",
+      "example": "Telephony supports option two for R104 and rejects option one. A longer timer would reduce visible failures in our current sample, yet it would still produce false failure on slower flash and could keep a user waiting without an honest state. Option two gives us a monotonic state contract. The framework must never move backward from a confirmed durable phase, and a process restart must reconstruct exactly the same next action. I would support option three later if Modem Integration proves that reservation cannot starve emergency profile operations, leak deleted records, or reduce supported profile capacity. For R104, correctness of state takes priority over optimizing the tail.",
+      "practice": "The migration needs a monotonic state contract."
+    },
+    {
+      "phrase": "eventual completion",
+      "meaning_ko": "최종 완료",
+      "usage_ko": "지연되더라도 언젠가 끝나는 성질을 말할 때",
+      "example": "QA supports option two for correctness, but I do not want eventual completion to become an unlimited release claim. A user can reasonably wait, yet the system needs an operational ceiling and a recovery branch. I propose a 180-second publication budget at the ninety-ninth percentile for the stressed history, plus a five-minute hard ceiling. Beyond five minutes, the framework remains in RECONCILING, exports a reason-coded support record, and prevents another download until explicit server and modem reconciliation. It must not delete the journal or reboot the modem automatically. If option two meets correctness but misses the publication budget, R104 may proceed only with a scoped maintenance note and an R105 latency commitment.",
+      "practice": "Eventual completion is not enough for an interactive workflow."
+    },
+    {
+      "phrase": "operational ceiling",
+      "meaning_ko": "운영 상한",
+      "usage_ko": "허용 가능한 최대 대기 시간을 정할 때",
+      "example": "QA supports option two for correctness, but I do not want eventual completion to become an unlimited release claim. A user can reasonably wait, yet the system needs an operational ceiling and a recovery branch. I propose a 180-second publication budget at the ninety-ninth percentile for the stressed history, plus a five-minute hard ceiling. Beyond five minutes, the framework remains in RECONCILING, exports a reason-coded support record, and prevents another download until explicit server and modem reconciliation. It must not delete the journal or reboot the modem automatically. If option two meets correctness but misses the publication budget, R104 may proceed only with a scoped maintenance note and an R105 latency commitment.",
+      "practice": "Set an operational ceiling for the recovery queue."
+    },
+    {
+      "phrase": "hard hold",
+      "meaning_ko": "필수 보류 조건",
+      "usage_ko": "릴리스를 반드시 중단하는 조건을 말할 때",
+      "example": "The decision is option two for R104, with option three moved to an R105 experiment. R104 remains on release hold until the lineage, status query, RECONCILING state, and recovery ledger pass their gates. A false success, false failure, duplicate package request, backward state transition, or untracked profile is a hard hold. Publication latency above 180 seconds is a performance exception requiring review; any case beyond five minutes without a stable reason code is also a hard hold. We will keep correctness and latency in separate scorecards. A clean average latency cannot offset one duplicated package, and a fully reconciled slow attempt does not become a correctness failure merely because it exceeds the performance target. Support instructions must tell an operator to collect the nonce-scoped record and wait for reconciliation; they may not advise repeated downloads, profile deletion, modem reset, or factory reset. I own the release record, exception review, carrier communication draft, and final go or hold decision. No metric may combine fresh-storage controls with stressed-history devices. The selected framework and modem digests will be frozen together so neither package can inherit approval when paired with an untested counterpart.",
+      "practice": "An unexplained data mismatch is a hard hold."
+    },
+    {
+      "phrase": "one owner and one deadline",
+      "meaning_ko": "담당자 한 명과 기한 하나",
+      "usage_ko": "후속 책임을 명확히 할 때",
+      "example": "The evidence checkpoint is Sunday, December 6, 2026, from 19:30 to 20:15 Korea Standard Time. Bring the 600-attempt ledger, all unknown outcomes, transaction-lineage examples, state diagrams, package digests, power-cut records, privacy review, and publication-latency distributions separated by storage history. We will trace one normal activation, one timeout recovered after reboot, one NOT_SEEN reconciliation, one rollback, and the slowest valid publication from user intent to final UI. Each unresolved action leaves with one owner and one deadline. The checkpoint may approve additional testing, but it cannot waive missing lineage or reinterpret an unknown outcome as success.",
+      "practice": "Close every action with one owner and one deadline."
+    },
+    {
+      "phrase": "converge on the modem evidence",
+      "meaning_ko": "modem 증거에 수렴하다",
+      "usage_ko": "여러 상태가 하위 계층 증거와 일치할 때",
+      "example": "At the checkpoint I will kill the telephony process during each modem phase, reboot during RECONCILING, and replay a stale callback from an earlier nonce. The UI and persisted state must converge on the modem evidence without opening a second package request. I will also demonstrate server receipt mismatch: the framework must stop, preserve both records, and request reconciliation instead of choosing the newer timestamp. A support export will show phase history and reason codes without revealing the activation code or subscriber identity. Disabling telemetry must not change local state behavior. That proves the recovery contract is functional rather than dependent on reporting.",
+      "practice": "All dashboards must converge on the modem evidence."
+    },
+    {
+      "phrase": "final go or hold review",
+      "meaning_ko": "최종 진행 또는 보류 검토",
+      "usage_ko": "출시 여부를 최종 결정하는 회의를 말할 때",
+      "example": "The final go or hold review is Tuesday, December 8, 2026, from 20:00 to 20:45 Korea Standard Time. R104 advances only if all 1,800 attempts reconcile, hard-hold counts are zero, duplicate requests are zero, state never moves backward, the status-query latency budget passes, and independent audit agrees with every sampled phase. Publication above 180 seconds must be quantified and accepted by Release Status; no valid attempt may exceed five minutes without a stable reason. Otherwise R104 remains held and the previous telephony package stays in the release. The published decision will cite framework and modem digests, simulator version, storage cohorts, ledger digest, and every approved performance exception.",
+      "practice": "We will make the decision at the final go or hold review."
+    }
+  ]
+}
