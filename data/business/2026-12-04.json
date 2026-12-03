@@ -1,0 +1,266 @@
+{
+  "date": "2026-12-04",
+  "category": "business",
+  "topic": "sw-launch",
+  "subject": "Gating Launch after Credential Provider Deadlocks during Work Profile Policy Refresh",
+  "title_ko": "Work Profile 정책 갱신 중 Credential Provider 교착의 출시 Gate 회의",
+  "summary_ko": "업무 프로필 정책 세대가 갱신되는 순간 생체인증 결과와 취소 이벤트가 엇갈려 credential chooser가 멈추는 문제를 다루는 가상의 출시 직전 회의입니다. 팀들은 policy impact 분류, revocation fence, terminal ledger, HAL epoch와 정량 출시 gate를 결정합니다. 모든 인물·조직·단말·profile·agent·sensor·HAL·build·policy·trace·log·결함·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Mina Park",
+      "team": "Identity Framework"
+    },
+    {
+      "name": "Owen Clarke",
+      "team": "Device Policy"
+    },
+    {
+      "name": "Priya Nair",
+      "team": "Authentication HAL"
+    },
+    {
+      "name": "Leo Martinez",
+      "team": "System Quality"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Launch Question",
+      "title_ko": "참석 확인 및 출시 판단",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "Identity Framework, Device Policy, Authentication HAL, and System Quality are represented. We are here because the launch candidate can freeze the credential chooser when a managed work profile refreshes policy while a biometric confirmation is crossing the framework-to-HAL boundary. The user sees a dimmed sheet with no buttons, the work application remains blocked, and System UI eventually reports an application-not-responding event. A reboot clears the symptom, but that is not an acceptable recovery for a security-sensitive path. Today we must decide whether this is a launch hold, establish one causal model, compare containment options, assign owners and deadlines, and define evidence for the final decision. The scope includes fingerprint, face, device credential fallback, profile pause, policy removal, and a profile that is being provisioned for the first time.",
+          "ko": "Identity Framework, Device Policy, Authentication HAL, System Quality 팀이 참석했습니다. 관리형 업무 프로필이 정책을 갱신하는 동시에 생체 인증 확인이 framework와 HAL 경계를 지날 때 출시 후보에서 credential chooser가 멈추기 때문에 모였습니다. 사용자는 버튼이 없는 흐려진 sheet를 보며 업무 앱은 계속 차단되고 System UI는 결국 ANR을 보고합니다. 재부팅하면 증상은 사라지지만 보안에 민감한 경로에서 허용할 수 있는 복구가 아닙니다. 오늘 이 문제가 출시 보류 조건인지 결정하고, 하나의 인과 모델을 세우며, 억제 대안을 비교하고, 담당자와 기한을 지정하고, 최종 판단 증거를 정의해야 합니다. 범위에는 지문, 얼굴, device credential fallback, profile pause, policy removal, 최초 프로비저닝 중인 profile이 포함됩니다."
+        },
+        {
+          "speaker": "Owen Clarke",
+          "en": "Device Policy is present. The policy service rotates a profile challenge after the management agent installs a stronger authentication rule. It first marks the old challenge as retiring, requests credential-provider invalidation, waits for confirmation, and only then publishes the new policy generation. In the failing trace, that invalidation request arrived while the chooser owned a foreground confirmation token. The provider asked us to wait until authentication completed, while our transaction held the generation barrier that authentication needed to complete its callback. I want to be precise: the policy rule itself is valid, and the management agent did not issue duplicate work. The defect is our cross-service waiting contract. We need to break that cycle without briefly accepting a credential under a superseded enterprise rule.",
+          "ko": "Device Policy 팀이 참석했습니다. 관리 agent가 더 강한 인증 규칙을 설치한 뒤 policy service는 profile challenge를 회전합니다. 먼저 기존 challenge를 retiring 상태로 표시하고 credential-provider invalidation을 요청하며 확인을 기다린 뒤 새 policy generation을 게시합니다. 실패 trace에서는 chooser가 foreground confirmation token을 소유한 동안 invalidation 요청이 도착했습니다. provider는 인증 완료까지 기다리라고 했지만 우리 transaction은 authentication callback 완료에 필요한 generation barrier를 보유했습니다. 정확히 말하면 policy rule 자체는 유효하고 management agent가 중복 작업을 내리지도 않았습니다. 결함은 cross-service waiting contract에 있습니다. 교체된 enterprise rule 아래의 credential을 잠깐이라도 수락하지 않으면서 이 cycle을 끊어야 합니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "Authentication HAL is present. The HAL session did not hang internally. It delivered a successful fingerprint match in forty-eight milliseconds and then waited for the framework acknowledgement that permits template and sensor resources to be released. Our current adapter keeps the session open until that acknowledgement because older framework versions could request device-credential fallback after a late cancellation. The trace shows the cancellation and success events passing in opposite directions with the same request identifier but different policy generations. The adapter treated success as authoritative; the framework treated cancellation as authoritative. Both waited for the other side to close. A plain timeout would make the screen responsive, but it could also discard a valid match or retain a sensor session longer than intended. We need an explicit terminal-state rule, not another timer.",
+          "ko": "Authentication HAL 팀이 참석했습니다. HAL session 내부가 멈춘 것은 아닙니다. 48ms 만에 성공한 지문 match를 전달한 뒤 template과 sensor resource를 해제할 수 있게 하는 framework acknowledgement를 기다렸습니다. 이전 framework version이 늦은 cancellation 뒤 device-credential fallback을 요청할 수 있었으므로 현재 adapter는 acknowledgement까지 session을 열어 둡니다. trace에서는 cancellation과 success event가 같은 request identifier이지만 서로 다른 policy generation으로 반대 방향을 지나갔습니다. adapter는 success를 authoritative하게 보았고 framework는 cancellation을 authoritative하게 보았습니다. 양쪽 모두 상대가 닫기를 기다렸습니다. 단순 timeout은 화면을 반응하게 만들 수 있지만 valid match를 버리거나 sensor session을 의도보다 오래 유지할 수 있습니다. 또 다른 timer가 아니라 명시적인 terminal-state rule이 필요합니다."
+        },
+        {
+          "speaker": "Leo Martinez",
+          "en": "System Quality is present. We reproduced the freeze on fourteen of two hundred policy-refresh loops using the launch build, but only when the refresh began within a thirty-five-millisecond window around biometric success. Fingerprint reproduced eleven times, face twice, and one run entered credential fallback. We also observed six slow sheets that recovered after four seconds; those are not the same failure because their wait graph had no cycle. Airplane mode, battery saver, and profile pause changed timing but were not necessary. Our instrumentation currently records request identifier, profile user, and sensor result, yet it omits policy generation and cancellation origin. Before we claim a fix, the evidence must distinguish a deadlock, a slow management-agent response, a user cancellation, and a HAL that genuinely stops responding.",
+          "ko": "System Quality 팀이 참석했습니다. 출시 build에서 policy-refresh loop 200회 중 14회 freeze를 재현했지만 refresh가 biometric success 주변 35ms window 안에서 시작한 경우뿐이었습니다. 지문은 11회, 얼굴은 2회 재현되었고 1회는 credential fallback으로 들어갔습니다. 4초 뒤 복구된 느린 sheet도 6회 관찰했지만 wait graph에 cycle이 없어서 같은 장애가 아닙니다. 비행기 모드, battery saver, profile pause는 timing을 바꾸었지만 필수 조건은 아니었습니다. 현재 계측은 request identifier, profile user, sensor result를 기록하지만 policy generation과 cancellation origin이 빠져 있습니다. 수정을 주장하기 전에 evidence는 deadlock, 느린 management-agent 응답, user cancellation, 실제로 응답을 멈춘 HAL을 구분해야 합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Evidence and Causal Boundary",
+      "title_ko": "증거 및 인과 경계",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "Let us build the wait graph from observable facts. The chooser owns confirmation lease C-184 for profile user twelve and policy generation G73. Device Policy begins G74, marks G73 retiring, and requests invalidation. The framework sends cancellation tagged G74 because future confirmation must obey the new rule. The HAL returns success tagged with the session's admitted generation G73. Our callback path refuses success because G73 is retiring, but it does not acknowledge release until invalidation completes. Device Policy cannot complete invalidation while the chooser lease is open. That closes the cycle. The key question is whether an admitted authentication may finish under its admitted generation, or whether every policy increase must revoke it immediately. We cannot leave that semantic choice hidden inside lock ordering.",
+          "ko": "관찰 가능한 사실로 wait graph를 구성합시다. chooser는 profile user 12와 policy generation G73에 대한 confirmation lease C-184를 소유합니다. Device Policy가 G74를 시작하고 G73을 retiring으로 표시한 뒤 invalidation을 요청합니다. 미래 confirmation이 새 규칙을 따라야 하므로 framework는 G74로 tagging한 cancellation을 보냅니다. HAL은 session이 admission된 generation G73으로 tagging된 success를 반환합니다. callback path는 G73이 retiring이어서 success를 거부하지만 invalidation 완료 전에는 release acknowledgement를 보내지 않습니다. chooser lease가 열린 동안 Device Policy는 invalidation을 끝낼 수 없습니다. 이로써 cycle이 닫힙니다. 핵심 질문은 admission된 authentication이 admission generation 아래에서 끝날 수 있는지, 아니면 policy 강화가 항상 즉시 이를 revoke해야 하는지입니다. 그 semantic choice를 lock ordering 안에 숨겨둘 수 없습니다."
+        },
+        {
+          "speaker": "Owen Clarke",
+          "en": "For a stronger rule, I initially favor immediate revocation. Suppose G74 disables biometric authentication for the work profile because an administrator reports a lost device. Allowing a G73 match to finish after G74 begins would violate the administrator's expectation. However, not every refresh is a revocation. Some changes increase minimum PIN length for the next unlock, rotate an application allowlist, or update certificate scope. Treating all changes as emergency revocation creates unnecessary cancellations and makes provider behavior unpredictable. I propose that each policy delta carry an authentication impact: NONE, NEXT_CHALLENGE, or REVOKE_ACTIVE. Device Policy can publish that classification before waiting for provider cleanup. The framework then has a fact to apply instead of guessing from generation numbers.",
+          "ko": "더 강한 규칙이라면 처음에는 immediate revocation을 선호합니다. 관리자가 단말 분실을 보고해 G74가 업무 profile의 biometric authentication을 비활성화한다고 가정합시다. G74 시작 뒤 G73 match를 완료하도록 허용하면 관리자의 기대를 위반합니다. 하지만 모든 refresh가 revocation은 아닙니다. 일부 변경은 다음 unlock의 최소 PIN 길이를 높이거나 application allowlist를 회전하거나 certificate scope를 갱신합니다. 모든 변경을 emergency revocation으로 처리하면 불필요한 cancellation이 생기고 provider behavior를 예측하기 어려워집니다. 각 policy delta가 NONE, NEXT_CHALLENGE, REVOKE_ACTIVE라는 authentication impact를 포함하도록 제안합니다. Device Policy는 provider cleanup을 기다리기 전에 그 classification을 게시할 수 있습니다. 그러면 framework는 generation number로 추측하지 않고 적용할 fact를 갖게 됩니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "That classification helps, but the HAL cannot interpret enterprise policy. It should receive one admitted session epoch and one terminal command. For NONE or NEXT_CHALLENGE, an already admitted session may report exactly one result. For REVOKE_ACTIVE, cancellation wins only if the adapter records it before the result crosses the callback boundary. Whichever event wins must receive an acknowledgement, and the losing event must be logged and discarded without reopening the session. I recommend a compare-and-set terminal state with PENDING, RESULT_COMMITTED, CANCEL_COMMITTED, and RELEASED. The adapter must never wait for Device Policy while holding the sensor-session mutex. This keeps policy meaning in the framework and keeps the HAL contract mechanical, testable, and independent of management-agent behavior.",
+          "ko": "그 classification은 도움이 되지만 HAL이 enterprise policy를 해석할 수는 없습니다. HAL은 하나의 admitted session epoch와 하나의 terminal command를 받아야 합니다. NONE 또는 NEXT_CHALLENGE에서는 이미 admission된 session이 정확히 하나의 result를 보고할 수 있습니다. REVOKE_ACTIVE에서는 result가 callback boundary를 건너기 전에 adapter가 cancellation을 기록한 경우에만 cancellation이 이깁니다. 어떤 event가 이기든 acknowledgement를 받아야 하며 패배한 event는 session을 다시 열지 않고 log하고 버려야 합니다. PENDING, RESULT_COMMITTED, CANCEL_COMMITTED, RELEASED를 가진 compare-and-set terminal state를 권고합니다. adapter는 sensor-session mutex를 가진 상태에서 Device Policy를 기다려서는 안 됩니다. 이렇게 하면 policy 의미는 framework에, HAL contract는 기계적이고 test 가능하며 management-agent behavior와 독립적으로 유지됩니다."
+        },
+        {
+          "speaker": "Leo Martinez",
+          "en": "I support the state machine, with one challenge. A callback boundary is not a measurable instant unless all layers agree on a trace point. We should define commitment as durable insertion into the framework's per-request event ledger, not the moment a binder transaction begins. Otherwise a process crash can make the framework and adapter disagree about which side won. The ledger need not survive reboot because authentication sessions do not survive reboot, but it must survive provider-process restart long enough to release resources and explain the outcome. We also need an orphan resolver. If the provider dies after RESULT_COMMITTED but before UI delivery, the resolver should close the sensor session, invalidate the confirmation lease, and require a fresh user action rather than replaying success.",
+          "ko": "state machine을 지지하지만 한 가지 이의가 있습니다. 모든 layer가 trace point에 합의하지 않으면 callback boundary는 측정 가능한 순간이 아닙니다. binder transaction이 시작된 순간이 아니라 framework의 per-request event ledger에 durable insertion된 것을 commitment로 정의해야 합니다. 그렇지 않으면 process crash 뒤 framework와 adapter가 어느 쪽이 이겼는지 다르게 판단할 수 있습니다. authentication session은 reboot를 넘지 않으므로 ledger가 reboot를 견딜 필요는 없지만 resource를 release하고 outcome을 설명할 수 있도록 provider-process restart 동안은 유지되어야 합니다. orphan resolver도 필요합니다. RESULT_COMMITTED 뒤 UI delivery 전에 provider가 죽으면 resolver는 sensor session을 닫고 confirmation lease를 invalidate하며 success를 replay하지 말고 새로운 user action을 요구해야 합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Options and Disagreement",
+      "title_ko": "대안 및 이견",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "We have three options. Option one adds a five-second watchdog that dismisses the chooser and asks the user to retry. It reduces visible ANRs but preserves the cycle and produces ambiguous security outcomes. Option two removes synchronous waiting from Device Policy, adds the impact classification, uses the terminal event ledger, and makes cleanup asynchronous with a bounded acknowledgement. Option three postpones policy refresh whenever a credential sheet is visible. That is simple for users, but a management revocation could be delayed indefinitely by a malicious application repeatedly opening confirmation. I favor option two. It changes more code, yet it gives us a security rule we can audit. I reject option one as symptom suppression and option three as an unbounded policy delay.",
+          "ko": "세 가지 option이 있습니다. option 1은 5초 watchdog을 추가해 chooser를 닫고 사용자에게 재시도를 요청합니다. visible ANR은 줄지만 cycle을 보존하고 ambiguous security outcome을 만듭니다. option 2는 Device Policy의 synchronous waiting을 제거하고 impact classification을 추가하며 terminal event ledger를 사용하고 cleanup을 bounded acknowledgement를 가진 asynchronous 방식으로 만듭니다. option 3은 credential sheet가 보이는 동안 policy refresh를 미룹니다. 사용자에게는 단순하지만 악성 application이 confirmation을 반복해 열면 management revocation이 무기한 지연될 수 있습니다. option 2를 선호합니다. 더 많은 code를 바꾸지만 audit 가능한 security rule을 제공합니다. option 1은 symptom suppression이고 option 3은 unbounded policy delay이므로 거부합니다."
+        },
+        {
+          "speaker": "Owen Clarke",
+          "en": "I agree with option two, provided Device Policy retains authority over REVOKE_ACTIVE. The framework may commit a result under NONE or NEXT_CHALLENGE, but a revocation classification must close admission for that profile before the invalidation request is queued. Existing sessions then race under the defined ledger rule; new sessions cannot enter. Device Policy will not hold its generation barrier while waiting for cleanup. Instead it publishes G74 and a revocation fence, receives a correlation token, and observes completion asynchronously. If completion misses the two-second service objective, we emit a high-severity reason code and keep work applications blocked. We do not roll the policy generation backward merely to make authentication available.",
+          "ko": "Device Policy가 REVOKE_ACTIVE에 대한 authority를 유지한다는 조건으로 option 2에 동의합니다. framework는 NONE 또는 NEXT_CHALLENGE 아래에서 result를 commit할 수 있지만 revocation classification은 invalidation request가 queue되기 전에 해당 profile의 admission을 닫아야 합니다. 기존 session은 정의된 ledger rule 아래에서 race하고 새 session은 들어올 수 없습니다. Device Policy는 cleanup을 기다리며 generation barrier를 보유하지 않습니다. 대신 G74와 revocation fence를 게시하고 correlation token을 받은 뒤 completion을 asynchronous하게 관찰합니다. completion이 2초 service objective를 넘으면 high-severity reason code를 내고 work application을 계속 차단합니다. authentication을 가능하게 하려고 policy generation을 rollback하지 않습니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "My disagreement concerns the two-second objective. It is appropriate for framework cleanup, but the HAL release acknowledgement should be much tighter. A sensor session that remains allocated for two seconds can block camera-based face hardware, increase power, and confuse the next request. I propose one hundred milliseconds for terminal acknowledgement after either result or cancel is committed, with a three-hundred-millisecond forced local release if the framework disappears. Forced release does not convert failure into success; it only returns hardware to idle and records FRAMEWORK_ACK_MISSING. The next request receives a new epoch. We should test binder backpressure and process death, not just normal races, because those conditions decide whether the forced path is safe.",
+          "ko": "2초 objective에 대해서는 이견이 있습니다. framework cleanup에는 적절하지만 HAL release acknowledgement는 훨씬 짧아야 합니다. sensor session이 2초 동안 allocated 상태이면 camera 기반 face hardware를 막고 전력을 늘리며 다음 request를 혼란스럽게 할 수 있습니다. result 또는 cancel이 commit된 뒤 terminal acknowledgement는 100ms, framework가 사라지면 300ms에 forced local release를 제안합니다. forced release는 failure를 success로 바꾸지 않으며 hardware를 idle로 돌리고 FRAMEWORK_ACK_MISSING을 기록할 뿐입니다. 다음 request는 새 epoch를 받습니다. 정상 race뿐 아니라 binder backpressure와 process death도 시험해야 합니다. 그 조건이 forced path의 안전성을 결정하기 때문입니다."
+        },
+        {
+          "speaker": "Leo Martinez",
+          "en": "Those thresholds are testable. I want one more constraint: retries must be user initiated after any ambiguous delivery. An automatic retry could display a second biometric prompt while the user believes the first succeeded, or could apply a cached success to a new policy generation. The UI should show a neutral message that policy changed and a fresh confirmation is required. Telemetry may count the event but must not include credential material, biometric identifiers, administrator identity, or application payload. We will correlate only boot-scoped request hash, profile category, impact class, admitted generation, terminal winner, reason code, and durations. That is enough to prove the contract without creating a new privacy problem near launch.",
+          "ko": "그 threshold는 test 가능합니다. 조건을 하나 더 원합니다. ambiguous delivery 뒤 retry는 반드시 user initiated여야 합니다. automatic retry는 사용자가 첫 prompt가 성공했다고 생각하는 동안 두 번째 biometric prompt를 표시하거나 cached success를 새 policy generation에 적용할 수 있습니다. UI는 policy가 변경되어 fresh confirmation이 필요하다는 중립적 message를 보여야 합니다. telemetry는 event를 count할 수 있지만 credential material, biometric identifier, administrator identity, application payload를 포함해서는 안 됩니다. boot-scoped request hash, profile category, impact class, admitted generation, terminal winner, reason code, duration만 correlation합니다. 출시 직전에 새 privacy 문제를 만들지 않고도 contract를 증명하기에 충분합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decision Owners and Gates",
+      "title_ko": "결정 담당자 및 Gate",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "The decision is option two with immediate admission fencing for REVOKE_ACTIVE, explicit impact classes, a per-request terminal ledger, asynchronous cleanup, and user-initiated retry after ambiguous delivery. The framework accepts one terminal winner and acknowledges every terminal event, including the losing event, without reopening the session. It never calls Device Policy while holding the chooser or sensor-session lock. A five-second dismissal watchdog may remain as a diagnostic safeguard, but it is not a correctness mechanism and cannot turn a failed gate into a pass. I own the framework state machine, ledger, UI message, provider-restart resolver, and integration contract. The first reviewable change is due December 5 at 16:00 KST, and the integrated build is due December 6 at 10:00 KST.",
+          "ko": "결정은 REVOKE_ACTIVE의 immediate admission fencing, 명시적 impact class, per-request terminal ledger, asynchronous cleanup, ambiguous delivery 뒤 user-initiated retry를 포함한 option 2입니다. framework는 terminal winner 하나를 받아들이고 losing event를 포함한 모든 terminal event에 acknowledgement하되 session을 다시 열지 않습니다. chooser 또는 sensor-session lock을 가진 상태에서는 Device Policy를 호출하지 않습니다. 5초 dismissal watchdog은 diagnostic safeguard로 남을 수 있지만 correctness mechanism이 아니며 실패한 gate를 pass로 바꿀 수 없습니다. 저는 framework state machine, ledger, UI message, provider-restart resolver, integration contract를 담당합니다. 첫 reviewable change는 12월 5일 KST 16:00, integrated build는 12월 6일 KST 10:00까지입니다."
+        },
+        {
+          "speaker": "Owen Clarke",
+          "en": "I own the impact classifier, revocation fence, generation publication order, management-agent compatibility, and policy reason codes. The classifier table and tests are due December 5 at 18:00 KST. A policy generation must publish in under eighty milliseconds at the ninety-ninth percentile without waiting for provider cleanup. For REVOKE_ACTIVE, new admission must close before publication is externally visible. For NEXT_CHALLENGE, an admitted session may finish once, but every later session must use the new rule. For NONE, no authentication cancellation is allowed. I will provide cases for biometric disablement, PIN-strength increase, certificate rotation, profile pause, profile deletion, agent upgrade, duplicate command, and service restart. Any unclassified policy delta defaults to REVOKE_ACTIVE and records CLASSIFICATION_MISSING.",
+          "ko": "저는 impact classifier, revocation fence, generation publication order, management-agent compatibility, policy reason code를 담당합니다. classifier table과 test는 12월 5일 KST 18:00까지입니다. policy generation은 provider cleanup을 기다리지 않고 99 percentile 80ms 안에 게시되어야 합니다. REVOKE_ACTIVE에서는 외부에서 publication이 보이기 전에 new admission이 닫혀야 합니다. NEXT_CHALLENGE에서는 admitted session이 한 번 finish할 수 있지만 이후 모든 session은 새 rule을 사용해야 합니다. NONE에서는 authentication cancellation이 허용되지 않습니다. biometric disablement, PIN-strength increase, certificate rotation, profile pause, profile deletion, agent upgrade, duplicate command, service restart case를 제공합니다. 분류되지 않은 policy delta는 REVOKE_ACTIVE로 default하고 CLASSIFICATION_MISSING을 기록합니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I own the adapter epoch, compare-and-set terminal state, acknowledgement protocol, forced local release, and sensor-resource tests. The HAL patch and simulator are due December 5 at 20:00 KST. Gates are exactly one committed terminal state per epoch, acknowledgement within one hundred milliseconds at the ninety-ninth percentile, forced release by three hundred milliseconds after framework death, zero result replay, and zero resource leakage across ten thousand races. I will inject result and cancellation at every scheduler boundary, saturate binder queues, restart the provider, kill System UI, switch fingerprint and face rapidly, and verify device-credential fallback. Vendor implementations that cannot expose the epoch contract remain disabled for managed-profile biometric confirmation in this launch build.",
+          "ko": "저는 adapter epoch, compare-and-set terminal state, acknowledgement protocol, forced local release, sensor-resource test를 담당합니다. HAL patch와 simulator는 12월 5일 KST 20:00까지입니다. gate는 epoch당 committed terminal state 정확히 1개, 99 percentile 100ms 안 acknowledgement, framework death 뒤 300ms까지 forced release, result replay 0건, 10,000회 race에서 resource leakage 0건입니다. 모든 scheduler boundary에 result와 cancellation을 inject하고 binder queue를 포화시키며 provider를 restart하고 System UI를 kill하고 fingerprint와 face를 빠르게 전환하고 device-credential fallback을 검증합니다. epoch contract를 노출할 수 없는 vendor implementation은 이번 launch build의 managed-profile biometric confirmation에서 비활성화합니다."
+        },
+        {
+          "speaker": "Leo Martinez",
+          "en": "I own the synchronized trace, race harness, privacy audit, ANR classification, regression matrix, and release evidence package. A two-thousand-race preliminary report is due December 6 at 18:00 KST; the full twenty-thousand-race matrix is due December 8 at 12:00 KST. We require zero cyclic wait graphs, zero authentication under a prohibited generation, zero automatic retry after ambiguous delivery, zero sensor leaks, and one hundred percent reason-code agreement with the observed branch. Normal confirmations must add no more than fifteen milliseconds at the ninety-fifth percentile. The matrix covers three hardware families, two biometric modalities, credential fallback, profile creation, pause, deletion, agent upgrade, low memory, binder pressure, and process death. Invalid or incomplete traces remain in the denominator and cannot be silently rerun.",
+          "ko": "저는 synchronized trace, race harness, privacy audit, ANR classification, regression matrix, release evidence package를 담당합니다. 2,000회 race preliminary report는 12월 6일 KST 18:00, 전체 20,000회 race matrix는 12월 8일 KST 12:00까지입니다. cyclic wait graph 0건, prohibited generation 아래 authentication 0건, ambiguous delivery 뒤 automatic retry 0건, sensor leak 0건, observed branch와 reason-code agreement 100%를 요구합니다. 정상 confirmation은 95 percentile에서 15ms보다 많이 추가되어서는 안 됩니다. matrix는 hardware family 3종, biometric modality 2종, credential fallback, profile creation·pause·deletion, agent upgrade, low memory, binder pressure, process death를 다룹니다. invalid 또는 incomplete trace도 denominator에 남고 조용히 rerun할 수 없습니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Follow Up and Closing",
+      "title_ko": "후속 회의 및 마무리",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "We will hold the evidence checkpoint on Sunday, December 6, 2026, from 17:00 to 17:45 Korea Standard Time. Bring the integrated build, impact-class table, terminal-ledger dump, wait-graph visualization, all invalid traces, privacy field review, and demonstrations of RESULT_COMMITTED, CANCEL_COMMITTED, provider death, and forced local release. We will inspect one NONE change, one NEXT_CHALLENGE change, and one REVOKE_ACTIVE change end to end. No owner may replace missing synchronized evidence with a screen recording or a verbal explanation. If the preliminary race report finds a security-rule violation, the launch remains blocked even if the chooser no longer freezes. Performance regression alone may narrow the enabled hardware cohort, but it cannot relax correctness gates.",
+          "ko": "evidence checkpoint는 2026년 12월 6일 일요일 한국 표준시 17:00~17:45입니다. integrated build, impact-class table, terminal-ledger dump, wait-graph visualization, 모든 invalid trace, privacy field review, RESULT_COMMITTED·CANCEL_COMMITTED·provider death·forced local release 시연을 가져오십시오. NONE change 1건, NEXT_CHALLENGE change 1건, REVOKE_ACTIVE change 1건을 end-to-end로 검토합니다. 어느 담당자도 누락된 synchronized evidence를 screen recording이나 구두 설명으로 대체할 수 없습니다. preliminary race report에서 security-rule violation이 발견되면 chooser가 더 이상 freeze하지 않아도 launch는 계속 blocked입니다. performance regression만 있다면 enabled hardware cohort를 좁힐 수 있지만 correctness gate를 완화할 수는 없습니다."
+        },
+        {
+          "speaker": "Owen Clarke",
+          "en": "At the checkpoint I will demonstrate that policy publication never waits on provider cleanup. I will pause the provider for ten seconds, issue a biometric-disable revocation, and prove that new admission closes immediately while the outstanding session reaches one terminal outcome. I will then apply a certificate-only update classified NONE and show that authentication is not cancelled. For NEXT_CHALLENGE, I will strengthen the PIN rule during an admitted fingerprint session, allow that session's single result, and require the next request to satisfy the new challenge. I will also replay a duplicate management command and restart Device Policy to prove that generation and correlation tokens remain idempotent. Any divergence between classification, fence, and reason code is a blocker.",
+          "ko": "checkpoint에서 policy publication이 provider cleanup을 절대 기다리지 않음을 시연합니다. provider를 10초 pause하고 biometric-disable revocation을 발행해 new admission이 즉시 닫히고 outstanding session은 하나의 terminal outcome에 도달함을 증명합니다. 다음으로 NONE으로 분류된 certificate-only update를 적용하고 authentication이 cancel되지 않음을 보입니다. NEXT_CHALLENGE에서는 admitted fingerprint session 중 PIN rule을 강화해 그 session의 single result를 허용하고 다음 request에는 새 challenge를 요구합니다. duplicate management command를 replay하고 Device Policy를 restart하여 generation과 correlation token이 idempotent함도 증명합니다. classification, fence, reason code 사이의 divergence는 blocker입니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I will demonstrate both event orders at the same scheduler boundary. In the first run, result commits before revocation cancellation, receives acknowledgement, releases hardware, and the UI discards delivery if policy forbids it. In the second, cancellation commits first, the late result is logged as a loser, and no success reaches the provider. I will kill the framework before acknowledgement to trigger local release, then start a new request with a different epoch. The sensor must never reuse the prior result or template transaction. Finally, I will saturate binder threads and alternate face with fingerprint to prove that acknowledgements are independent of callback congestion. The raw timestamps and state transitions will be exported with the evidence package.",
+          "ko": "같은 scheduler boundary에서 두 event order를 모두 시연합니다. 첫 run에서는 result가 revocation cancellation보다 먼저 commit되고 acknowledgement를 받아 hardware를 release하며 policy가 금지하면 UI가 delivery를 버립니다. 두 번째 run에서는 cancellation이 먼저 commit되고 late result는 loser로 log되며 provider에 success가 전달되지 않습니다. acknowledgement 전에 framework를 kill해 local release를 trigger한 뒤 다른 epoch로 새 request를 시작합니다. sensor는 이전 result나 template transaction을 절대 재사용해서는 안 됩니다. 마지막으로 binder thread를 포화시키고 face와 fingerprint를 번갈아 사용해 acknowledgement가 callback congestion과 독립적임을 증명합니다. raw timestamp와 state transition을 evidence package와 함께 export합니다."
+        },
+        {
+          "speaker": "Leo Martinez",
+          "en": "The final launch decision is Tuesday, December 8, 2026, from 18:30 to 19:15 Korea Standard Time. We advance only if the complete matrix passes, the privacy review approves the telemetry fields, every terminal event is explained, and the enabled hardware cohort meets both correctness and latency gates. A change to impact semantics, ledger persistence, HAL epoch format, vendor adapter, management-agent version, or UI retry behavior invalidates the affected evidence cells. If a blocker remains, managed-profile biometric confirmation stays disabled and users receive device-credential fallback; we will not ship the old synchronous contract. The decision record will name the build digest, policy table revision, HAL adapter hashes, hardware cohorts, trace schema, failed cells, and the next accountable owner.",
+          "ko": "최종 launch decision은 2026년 12월 8일 화요일 한국 표준시 18:30~19:15입니다. complete matrix를 통과하고 privacy review가 telemetry field를 승인하며 모든 terminal event가 설명되고 enabled hardware cohort가 correctness와 latency gate를 모두 충족해야 진행합니다. impact semantics, ledger persistence, HAL epoch format, vendor adapter, management-agent version, UI retry behavior가 바뀌면 영향받는 evidence cell은 무효입니다. blocker가 남으면 managed-profile biometric confirmation은 비활성화하고 사용자에게 device-credential fallback을 제공합니다. 기존 synchronous contract는 출시하지 않습니다. decision record에는 build digest, policy table revision, HAL adapter hash, hardware cohort, trace schema, failed cell, 다음 accountable owner를 명시합니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "launch hold",
+      "meaning_ko": "출시 보류",
+      "usage_ko": "출시를 막는 조건을 판단할 때",
+      "example": "Today we must decide whether this is a launch hold, establish one causal model, compare containment options, assign owners and deadlines, and define evidence for the final decision.",
+      "practice": "The unresolved integrity gap is a launch hold for the maintenance build."
+    },
+    {
+      "phrase": "cross-service waiting contract",
+      "meaning_ko": "서비스 간 대기 계약",
+      "usage_ko": "서비스 경계의 대기 규칙을 말할 때",
+      "example": "The defect is our cross-service waiting contract.",
+      "practice": "Document the cross-service waiting contract before integrating the new daemon."
+    },
+    {
+      "phrase": "explicit terminal-state rule",
+      "meaning_ko": "명시적 종료 상태 규칙",
+      "usage_ko": "경쟁 이벤트의 최종 상태를 정할 때",
+      "example": "We need an explicit terminal-state rule, not another timer.",
+      "practice": "The queue needs an explicit terminal-state rule for cancellation races."
+    },
+    {
+      "phrase": "wait graph",
+      "meaning_ko": "대기 그래프",
+      "usage_ko": "교착 관계를 증거로 설명할 때",
+      "example": "We also observed six slow sheets that recovered after four seconds; those are not the same failure because their wait graph had no cycle.",
+      "practice": "A complete wait graph showed why both workers stopped making progress."
+    },
+    {
+      "phrase": "immediate revocation",
+      "meaning_ko": "즉시 철회",
+      "usage_ko": "활성 권한을 즉시 취소할 때",
+      "example": "For a stronger rule, I initially favor immediate revocation.",
+      "practice": "The lost-device command requires immediate revocation of active sessions."
+    },
+    {
+      "phrase": "compare-and-set terminal state",
+      "meaning_ko": "비교 후 설정 종료 상태",
+      "usage_ko": "동시 이벤트 중 하나만 확정할 때",
+      "example": "I recommend a compare-and-set terminal state with PENDING, RESULT_COMMITTED, CANCEL_COMMITTED, and RELEASED.",
+      "practice": "Use a compare-and-set terminal state so only one callback can win."
+    },
+    {
+      "phrase": "orphan resolver",
+      "meaning_ko": "고아 상태 해결기",
+      "usage_ko": "프로세스 종료 뒤 남은 상태를 정리할 때",
+      "example": "We also need an orphan resolver.",
+      "practice": "An orphan resolver should close leases left by a crashed client."
+    },
+    {
+      "phrase": "symptom suppression",
+      "meaning_ko": "증상 억제",
+      "usage_ko": "근본 원인 없이 겉으로만 완화할 때",
+      "example": "I reject option one as symptom suppression and option three as an unbounded policy delay.",
+      "practice": "A longer timeout would be symptom suppression rather than a repair."
+    },
+    {
+      "phrase": "unbounded policy delay",
+      "meaning_ko": "무제한 정책 지연",
+      "usage_ko": "정책 적용이 기약 없이 늦어지는 위험을 말할 때",
+      "example": "I reject option one as symptom suppression and option three as an unbounded policy delay.",
+      "practice": "Repeated prompts can create an unbounded policy delay."
+    },
+    {
+      "phrase": "revocation fence",
+      "meaning_ko": "철회 차단선",
+      "usage_ko": "새 요청의 진입을 차단할 때",
+      "example": "Instead it publishes G74 and a revocation fence, receives a correlation token, and observes completion asynchronously.",
+      "practice": "Publish the revocation fence before accepting another privileged request."
+    },
+    {
+      "phrase": "forced local release",
+      "meaning_ko": "강제 로컬 해제",
+      "usage_ko": "상위 응답이 없어도 자원을 반환할 때",
+      "example": "I propose one hundred milliseconds for terminal acknowledgement after either result or cancel is committed, with a three-hundred-millisecond forced local release if the framework disappears.",
+      "practice": "The controller performs a forced local release after the host disappears."
+    },
+    {
+      "phrase": "user initiated",
+      "meaning_ko": "사용자 시작",
+      "usage_ko": "사용자가 직접 다시 시도해야 함을 말할 때",
+      "example": "I want one more constraint: retries must be user initiated after any ambiguous delivery.",
+      "practice": "Recovery must be user initiated when delivery is uncertain."
+    },
+    {
+      "phrase": "diagnostic safeguard",
+      "meaning_ko": "진단용 안전장치",
+      "usage_ko": "정확성 대신 진단을 돕는 장치를 말할 때",
+      "example": "A five-second dismissal watchdog may remain as a diagnostic safeguard, but it is not a correctness mechanism and cannot turn a failed gate into a pass.",
+      "practice": "Keep the watchdog as a diagnostic safeguard, not a pass condition."
+    },
+    {
+      "phrase": "defaults to REVOKE_ACTIVE",
+      "meaning_ko": "REVOKE_ACTIVE로 기본 처리",
+      "usage_ko": "분류 누락 시 보수적으로 처리할 때",
+      "example": "Any unclassified policy delta defaults to REVOKE_ACTIVE and records CLASSIFICATION_MISSING.",
+      "practice": "An unknown permission change defaults to REVOKE_ACTIVE."
+    },
+    {
+      "phrase": "one terminal outcome",
+      "meaning_ko": "하나의 최종 결과",
+      "usage_ko": "세션당 단일 결과를 보장할 때",
+      "example": "I will pause the provider for ten seconds, issue a biometric-disable revocation, and prove that new admission closes immediately while the outstanding session reaches one terminal outcome.",
+      "practice": "Every update transaction must finish with one terminal outcome."
+    }
+  ]
+}
+
