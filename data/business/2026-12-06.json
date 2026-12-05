@@ -1,0 +1,265 @@
+{
+  "date": "2026-12-06",
+  "category": "business",
+  "topic": "sw-release",
+  "subject": "Gating GPU Pipeline Cache Compatibility across Android OTA Rollback",
+  "title_ko": "Android OTA 롤백 시 GPU 파이프라인 캐시 호환성 게이트",
+  "summary_ko": "Android virtual A/B OTA 롤백 뒤 새 그래픽 드라이버가 만든 GPU pipeline cache를 이전 드라이버가 수락해 검은 화면과 GPU 복구가 발생하는 문제를 다루는 가상의 릴리스 회의입니다. 팀들은 비공개 호환성 digest, 롤백 세대 barrier, legacy cache 분류, 원자적 재구축과 정량 적격성 gate를 결정합니다. 모든 인물·조직·단말·GPU·driver·firmware·application·cache·build·trace·log·결함·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Hana Lee",
+      "team": "Platform Release"
+    },
+    {
+      "name": "Marcus Reed",
+      "team": "Graphics Driver"
+    },
+    {
+      "name": "Sofia Kim",
+      "team": "Android Framework"
+    },
+    {
+      "name": "Ethan Wu",
+      "team": "Performance Validation"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Release Context",
+      "title_ko": "참석 확인 및 릴리스 배경",
+      "turns": [
+        {
+          "speaker": "Hana Lee",
+          "en": "Good morning. Platform Release, Graphics Driver, Android Framework, and Performance Validation are all represented. We have authority to decide whether maintenance build G42 can enter the rollback qualification lane. The blocking issue is a black frame lasting between 1.8 and 4.6 seconds when selected games launch after a virtual A/B rollback from vendor image V19 to V18. Seven of 420 rollback devices reproduced it, while clean V18 installs and forward updates did not. No application process crashed, but four traces show a GPU recovery. I will own the release decision and change ledger. Marcus, please own the driver evidence; Sofia, please own cache lifecycle behavior.",
+          "ko": "좋은 아침입니다. 플랫폼 릴리스, 그래픽 드라이버, Android 프레임워크, 성능 검증 팀이 모두 참석했습니다. 유지보수 빌드 G42를 롤백 적격성 단계에 넣을지 결정할 권한이 있습니다. 차단 문제는 vendor 이미지 V19에서 V18로 virtual A/B 롤백한 뒤 일부 게임을 실행할 때 1.8~4.6초 동안 검은 화면이 나타나는 현상입니다. 롤백 단말 420대 중 7대에서 재현됐고, V18을 새로 설치하거나 순방향 업데이트한 경우에는 나타나지 않았습니다. 앱 프로세스 충돌은 없지만 네 개 트레이스에서 GPU 복구가 보입니다. 릴리스 결정과 변경 원장은 제가 맡겠습니다. Marcus는 드라이버 증거를, Sofia는 캐시 수명주기 동작을 맡아 주세요."
+        },
+        {
+          "speaker": "Marcus Reed",
+          "en": "Graphics Driver is present. I own kernel GPU scheduling, the userspace compiler library, and firmware telemetry. The recovered contexts all consumed a pipeline cache created by V19, but that correlation alone does not prove the cache is malformed. V18 accepts the public cache header because the UUID field is unchanged across our maintenance branch. The private compiler payload changed its descriptor packing in V19. When V18 reads that payload, it can emit a legal command stream with the wrong resource stride. The firmware then reports a page translation fault 73 to 91 milliseconds after the first draw. My initial position is that the driver must reject incompatible private payloads before compilation begins.",
+          "ko": "그래픽 드라이버 팀이 참석했습니다. 커널 GPU 스케줄링, 사용자 공간 컴파일러 라이브러리, 펌웨어 텔레메트리는 제가 담당합니다. 복구된 컨텍스트는 모두 V19가 만든 파이프라인 캐시를 사용했지만, 그 상관관계만으로 캐시가 잘못됐다고 증명되지는 않습니다. 유지보수 브랜치에서 UUID 필드가 바뀌지 않았기 때문에 V18은 공개 캐시 헤더를 수락합니다. 그러나 V19에서 비공개 컴파일러 페이로드의 디스크립터 패킹이 변경됐습니다. V18이 그 페이로드를 읽으면 리소스 stride가 틀린 합법적 명령 스트림을 만들 수 있습니다. 펌웨어는 첫 draw 후 73~91밀리초에 페이지 변환 결함을 보고합니다. 제 초기 입장은 컴파일을 시작하기 전에 드라이버가 호환되지 않는 비공개 페이로드를 거부해야 한다는 것입니다."
+        },
+        {
+          "speaker": "Sofia Kim",
+          "en": "Android Framework is present. I own application cache directories, package lifecycle signals, and rollback broadcasts. I agree that the driver needs a stronger contract, but I do not accept that every stale file reached it through the normal framework path. Package Manager sends ACTION_PACKAGE_REPLACED after rollback, and our game service clears its managed cache. In five affected traces, the file lives in an application-owned no-backup directory that the service cannot enumerate. Two other traces show the game reopening a memory-mapped cache before the rollback-complete broadcast. The scope crosses ownership boundaries. A framework-only deletion would be incomplete, while a blanket wipe of application data would violate the maintenance promise and destroy unrelated user settings.",
+          "ko": "Android 프레임워크 팀이 참석했습니다. 앱 캐시 디렉터리, 패키지 수명주기 신호, 롤백 브로드캐스트는 제가 담당합니다. 드라이버에 더 강한 계약이 필요하다는 데 동의하지만, 모든 오래된 파일이 정상 프레임워크 경로를 통해 도달했다는 설명에는 동의하지 않습니다. Package Manager는 롤백 뒤 ACTION_PACKAGE_REPLACED를 보내고 게임 서비스는 관리 캐시를 지웁니다. 영향받은 트레이스 다섯 개에서는 파일이 서비스가 열거할 수 없는 앱 소유 no-backup 디렉터리에 있습니다. 나머지 두 개에서는 롤백 완료 브로드캐스트 전에 게임이 메모리 매핑 캐시를 다시 엽니다. 범위가 소유권 경계를 가로지릅니다. 프레임워크만의 삭제는 불완전하고, 앱 데이터 전체 삭제는 유지보수 약속을 어기며 관련 없는 사용자 설정을 없앱니다."
+        },
+        {
+          "speaker": "Ethan Wu",
+          "en": "Performance Validation is present. I own workload replay, visual capture, and latency gates. We reproduced the black frame on two GPU revisions, but only with caches larger than 6 megabytes and only when the application reuses at least 60 percent of the stored pipelines during its first scene. Smaller caches are rejected later by normal shader validation before a bad descriptor is submitted. Our camera sees the display freeze while SurfaceFlinger continues presenting the previous layer, so this is not a compositor stall. The evidence points toward a compatibility hole amplified by first-scene density. I will keep the hypothesis open until we compare an incompatible cache rejection with a cold compilation on identical content.",
+          "ko": "성능 검증 팀이 참석했습니다. 워크로드 재생, 시각 캡처, 지연 게이트는 제가 맡습니다. 두 GPU 리비전에서 검은 화면을 재현했지만 캐시가 6메가바이트보다 크고 앱이 첫 장면에서 저장된 파이프라인의 60% 이상을 재사용할 때만 발생했습니다. 더 작은 캐시는 잘못된 디스크립터가 제출되기 전에 정상 shader 검증에서 나중에 거부됩니다. 카메라에는 화면이 멈추는 동안 SurfaceFlinger가 이전 레이어를 계속 표시하는 모습이 보이므로 compositor stall은 아닙니다. 증거는 첫 장면 밀도로 증폭되는 호환성 구멍을 가리킵니다. 동일한 콘텐츠에서 호환되지 않는 캐시 거부와 cold compilation을 비교할 때까지 가설을 열어 두겠습니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Agenda and Compatibility Contract",
+      "title_ko": "안건 및 호환성 계약",
+      "turns": [
+        {
+          "speaker": "Hana Lee",
+          "en": "Let us frame the decision narrowly. We need three outputs today: a cache identity contract that survives forward update and rollback, a bounded mitigation for G42, and qualification gates that include performance as well as correctness. We are not redesigning the graphics API, and we are not asking applications to adopt a new SDK for this maintenance release. The rollback lane is paused at 12 percent; forward deployment remains at 35 percent because its telemetry has no signature match. Any fix must preserve application data, work without network access, and allow us to distinguish a deliberate cold compile from an unexpected cache miss. Please make assumptions explicit so the release note does not promise more than the implementation.",
+          "ko": "결정 범위를 좁게 잡겠습니다. 오늘 필요한 결과는 세 가지입니다. 순방향 업데이트와 롤백을 견디는 캐시 식별 계약, G42용 제한적 억제책, 정확성뿐 아니라 성능을 포함한 적격성 게이트입니다. 그래픽 API를 재설계하지 않고, 이번 유지보수 릴리스에서 앱에 새 SDK 채택을 요구하지도 않습니다. 롤백 단계는 12%에서 중지됐고 순방향 배포는 일치하는 징후가 없어 35%를 유지합니다. 수정안은 앱 데이터를 보존하고 네트워크 없이 작동하며 의도한 cold compile과 예상치 못한 캐시 miss를 구분할 수 있어야 합니다. 릴리스 노트가 구현보다 많은 것을 약속하지 않도록 가정을 명시해 주세요."
+        },
+        {
+          "speaker": "Marcus Reed",
+          "en": "I propose a two-part identity. The public API UUID remains stable for standards compliance, while each private payload receives a 128-bit compatibility digest derived from compiler schema, descriptor ABI, firmware interface, and enabled errata set. The digest is written beside the payload length and covered by the existing checksum. On load, V18 compares the digest before mapping any payload pages. A mismatch returns CACHE_INCOMPATIBLE, never a generic corruption code. The application may then compile cold and replace only that cache object. This makes the version boundary deterministic without exposing internal driver details. It also prevents a cache created by an experimental compiler from entering a production context merely because the public UUID happens to match.",
+          "ko": "두 부분으로 된 식별자를 제안합니다. 표준 준수를 위해 공개 API UUID는 안정적으로 유지하고, 각 비공개 페이로드에는 컴파일러 스키마, 디스크립터 ABI, 펌웨어 인터페이스, 활성 errata 집합에서 파생한 128비트 호환성 digest를 둡니다. digest는 페이로드 길이 옆에 기록하고 기존 checksum으로 보호합니다. 로드할 때 V18은 페이로드 페이지를 매핑하기 전에 digest를 비교합니다. 불일치는 일반 손상 코드가 아니라 CACHE_INCOMPATIBLE을 반환합니다. 그러면 앱은 cold compile 후 해당 캐시 객체만 교체할 수 있습니다. 이 방식은 내부 드라이버 세부사항을 노출하지 않으면서 버전 경계를 결정론적으로 만듭니다. 공개 UUID가 우연히 같다는 이유로 실험용 컴파일러의 캐시가 production 컨텍스트에 들어가는 것도 막습니다."
+        },
+        {
+          "speaker": "Sofia Kim",
+          "en": "The digest solves future objects, but G42 must handle V19 caches that do not contain it. I propose a rollback generation token exposed by a read-only system property and copied into the graphics environment at process start. The driver treats a missing digest as compatible only when the cache creation generation equals the current generation and the vendor build fingerprint matches exactly. Legacy files without creation metadata are rejected once, not deleted by the framework. We should keep ownership where it belongs. The application receives a specific result, chooses whether to rebuild, and retains its other settings. The framework will delay third-party process thaw until the rollback token is committed, closing the broadcast race we observed.",
+          "ko": "digest는 미래 객체를 해결하지만 G42는 digest가 없는 V19 캐시를 처리해야 합니다. 읽기 전용 시스템 속성으로 롤백 세대 토큰을 노출하고 프로세스 시작 때 그래픽 환경에 복사하자고 제안합니다. 드라이버는 캐시 생성 세대가 현재 세대와 같고 vendor 빌드 fingerprint가 정확히 일치할 때만 digest 누락을 호환 가능한 것으로 처리합니다. 생성 메타데이터가 없는 legacy 파일은 프레임워크가 삭제하지 않고 한 번 거부합니다. 소유권은 원래 위치에 둬야 합니다. 앱은 구체적인 결과를 받고 재구축 여부를 선택하며 다른 설정을 보존합니다. 프레임워크는 롤백 토큰이 commit될 때까지 타사 프로세스 thaw를 지연해 관찰된 브로드캐스트 race를 닫습니다."
+        },
+        {
+          "speaker": "Ethan Wu",
+          "en": "I can test that contract if every decision produces a reason code and a stable event identifier. I need cache accepted, incompatible digest, legacy generation mismatch, checksum failure, cold compile started, and replacement committed as separate events. They must carry package hash, GPU revision, vendor build, rollback generation, cache size bucket, and elapsed time, but no application file path or shader content. The end-to-end identifier should survive the application process restart caused by rollback. For the oracle, I will compare an instrumented driver event with high-speed camera frames and GPU command timestamps. A cache rejection is correct only if no command from the rejected payload reaches firmware and the first correct frame appears within the agreed budget.",
+          "ko": "모든 결정이 이유 코드와 안정적인 이벤트 식별자를 만든다면 그 계약을 시험할 수 있습니다. 캐시 수락, 호환되지 않는 digest, legacy 세대 불일치, checksum 실패, cold compile 시작, 교체 commit을 별도 이벤트로 구분해야 합니다. 각 이벤트에는 패키지 hash, GPU 리비전, vendor 빌드, 롤백 세대, 캐시 크기 구간, 경과 시간을 넣되 앱 파일 경로나 shader 콘텐츠는 넣지 않습니다. 종단간 식별자는 롤백으로 인한 앱 프로세스 재시작 뒤에도 유지돼야 합니다. 판정에는 계측된 드라이버 이벤트와 고속 카메라 프레임, GPU 명령 타임스탬프를 비교하겠습니다. 거부된 페이로드의 명령이 펌웨어에 도달하지 않고 합의된 시간 안에 첫 정상 프레임이 나타나야만 올바른 캐시 거부입니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Technical Debate and Evidence Review",
+      "title_ko": "기술 토론 및 증거 검토",
+      "turns": [
+        {
+          "speaker": "Marcus Reed",
+          "en": "I object to treating every legacy cache without creation metadata as incompatible after rollback. Some applications ship a prebuilt cache in their APK, and that object is valid across V18 and V19 because it contains only portable intermediate representation. Rejecting it adds unnecessary compilation time to the first launch. We can inspect the payload class before applying the generation rule. Portable entries have no private descriptor section and already carry a standards-defined header. I suggest accepting those entries, rejecting native binary entries, and splitting mixed caches at load. That keeps the safety boundary at the private representation rather than using file age as a proxy. The parser can determine the class without allocating executable GPU memory.",
+          "ko": "생성 메타데이터가 없는 모든 legacy 캐시를 롤백 뒤 비호환으로 보는 데 반대합니다. 일부 앱은 APK에 미리 만든 캐시를 포함하며, 이 객체는 이식 가능한 중간 표현만 담아 V18과 V19 모두에서 유효합니다. 이를 거부하면 첫 실행 컴파일 시간이 불필요하게 늘어납니다. 세대 규칙을 적용하기 전에 페이로드 클래스를 검사할 수 있습니다. 이식 가능한 항목에는 비공개 디스크립터 섹션이 없고 이미 표준 헤더가 있습니다. 그 항목은 수락하고 native binary 항목은 거부하며 혼합 캐시는 로드할 때 분리하자고 제안합니다. 그러면 파일 나이를 대리값으로 쓰지 않고 안전 경계를 비공개 표현에 둡니다. 파서는 실행 가능한 GPU 메모리를 할당하지 않고도 클래스를 판별할 수 있습니다."
+        },
+        {
+          "speaker": "Sofia Kim",
+          "en": "Splitting mixed caches during load worries me. It changes one atomic application object into two outcomes, yet the current API reports one cache status. If the portable half loads and the native half rebuilds, the application may persist the combined file before compilation finishes, especially if it checkpoints on background transition. A power loss could then leave an object that appears complete but lacks native entries. I would rather reject a mixed legacy object as a unit in G42. We can design partial salvage for a later API revision with an explicit transaction. The short-term rule is less clever but easier to reason about: portable-only is accepted, native-only or mixed legacy content is incompatible, and the application replaces it atomically after a complete rebuild.",
+          "ko": "로드 중 혼합 캐시를 나누는 것은 걱정됩니다. 하나의 원자적 앱 객체를 두 결과로 바꾸지만 현재 API는 하나의 캐시 상태만 보고합니다. 이식 가능한 절반을 로드하고 native 절반을 재구축하면, 특히 앱이 background 전환 때 checkpoint할 경우 컴파일이 끝나기 전에 결합 파일을 저장할 수 있습니다. 그때 전원이 끊기면 완전해 보이지만 native 항목이 없는 객체가 남을 수 있습니다. G42에서는 혼합 legacy 객체를 단위 전체로 거부하는 편이 낫습니다. 부분 구제는 명시적 트랜잭션이 있는 후속 API 리비전에서 설계할 수 있습니다. 단기 규칙은 덜 영리하지만 추론하기 쉽습니다. portable-only는 수락하고, native-only 또는 혼합 legacy 콘텐츠는 비호환으로 처리하며, 앱이 완전 재구축 뒤 원자적으로 교체합니다."
+        },
+        {
+          "speaker": "Ethan Wu",
+          "en": "The measurements favor Sofia's simpler rule for this release. On the prototype splitter, three of 300 forced power cuts produced a cache with a valid outer checksum but an incomplete native index because the application rewrote metadata out of order. Atomic rejection and rebuild produced zero incomplete objects in 600 cuts. The cost is measurable: portable-only acceptance saves a median 410 milliseconds, while rejecting mixed caches adds a median 1.7 seconds and a 95th percentile of 2.8 seconds on the slowest GPU. That is below our provisional four-second launch allowance, but close enough that thermal throttling could matter. I need a dedicated hot-device cohort before calling the performance risk closed.",
+          "ko": "측정은 이번 릴리스에서 Sofia의 단순한 규칙을 지지합니다. 시제품 분리기에서 강제 전원 차단 300회 중 3회는 앱이 메타데이터를 잘못된 순서로 다시 써 외부 checksum은 유효하지만 native index가 불완전한 캐시를 만들었습니다. 원자적 거부와 재구축은 전원 차단 600회에서 불완전 객체가 0개였습니다. 비용도 측정됩니다. portable-only 수락은 중앙값 410밀리초를 절약하지만 혼합 캐시 거부는 가장 느린 GPU에서 중앙값 1.7초, 95백분위 2.8초를 추가합니다. 임시 실행 허용치 4초보다 낮지만 thermal throttling이 중요할 만큼 가깝습니다. 성능 위험을 닫기 전에 뜨거운 단말 전용 코호트가 필요합니다."
+        },
+        {
+          "speaker": "Hana Lee",
+          "en": "Then we have a bounded decision. G42 will parse without executable allocation, accept portable-only legacy caches, and reject native-only or mixed legacy caches as a whole. New caches require the compatibility digest. The framework commits the rollback generation before thawing third-party processes, and the application remains responsible for atomic replacement. We will not delete user data or silently salvage mixed objects. Marcus, add a metric that proves rejected bytes never become executable. Sofia, add a timeout path if the rollback token cannot be committed. Ethan, test both cold and thermally constrained launches. This is a compatibility fix, not permission to relax the existing GPU recovery threshold.",
+          "ko": "그러면 제한된 결정을 내릴 수 있습니다. G42는 실행 가능한 할당 없이 파싱하고 portable-only legacy 캐시는 수락하며, native-only 또는 혼합 legacy 캐시는 전체를 거부합니다. 새 캐시에는 호환성 digest가 필수입니다. 프레임워크는 타사 프로세스를 thaw하기 전에 롤백 세대를 commit하고, 앱은 원자적 교체를 계속 책임집니다. 사용자 데이터를 삭제하거나 혼합 객체를 조용히 구제하지 않습니다. Marcus는 거부된 바이트가 실행 가능 상태가 되지 않았음을 증명하는 지표를 추가하세요. Sofia는 롤백 토큰을 commit할 수 없을 때의 timeout 경로를 추가하세요. Ethan은 cold 상태와 열 제한 상태의 실행을 모두 시험하세요. 이것은 호환성 수정이지 기존 GPU 복구 임계값을 완화할 권한이 아닙니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decision, Owners, and Quantitative Gates",
+      "title_ko": "결정, 담당자 및 정량 게이트",
+      "turns": [
+        {
+          "speaker": "Marcus Reed",
+          "en": "I own the driver implementation. By Monday, December 7 at 13:00 Korea Standard Time, I will publish the digest generator, pre-allocation parser, reason codes, and rejected-byte execution counter. A signed driver package is due at 18:00. Unit tests will cover digest changes for each input field, malformed length, checksum mismatch, portable-only acceptance, mixed legacy rejection, and generation wrap. The driver will fail closed if identity parsing exceeds 20 milliseconds or allocates executable memory. The rollback switch disables legacy portable acceptance and forces cold compilation, but it leaves reason-code telemetry active. We will not provide a switch that bypasses digest validation because that would recreate the original ambiguity.",
+          "ko": "드라이버 구현은 제가 맡습니다. 12월 7일 월요일 13:00 한국 표준시까지 digest 생성기, 할당 전 파서, 이유 코드, 거부 바이트 실행 카운터를 게시하겠습니다. 서명된 드라이버 패키지 기한은 18:00입니다. 단위 시험은 각 입력 필드의 digest 변화, 잘못된 길이, checksum 불일치, portable-only 수락, 혼합 legacy 거부, 세대 순환을 포함합니다. 식별 파싱이 20밀리초를 넘거나 실행 가능한 메모리를 할당하면 드라이버는 fail-closed로 동작합니다. 롤백 스위치는 legacy portable 수락을 끄고 cold compile을 강제하지만 이유 코드 텔레메트리는 유지합니다. digest 검증을 우회하는 스위치는 원래의 모호성을 되살리므로 제공하지 않습니다."
+        },
+        {
+          "speaker": "Sofia Kim",
+          "en": "I own the framework sequence and process barrier. The rollback token patch and tests are due Monday at 15:00 Korea Standard Time, with an integrated image Tuesday, December 8 at 09:30. The token is written to rollback metadata, fsynced, verified through a read-back, and only then exposed to GraphicsEnv. If commit fails or exceeds 800 milliseconds, Package Manager keeps affected third-party packages frozen, posts a recoverable system notification, and records ROLLBACK_GRAPHICS_TOKEN_BLOCKED. It never launches them with an unknown generation. A reboot resumes from the durable metadata rather than creating a new token. I will also prove that ordinary boot and forward update do not enter this barrier.",
+          "ko": "프레임워크 순서와 프로세스 barrier는 제가 맡습니다. 롤백 토큰 패치와 시험 기한은 월요일 15:00 한국 표준시이고 통합 이미지는 12월 8일 화요일 09:30에 제공합니다. 토큰은 롤백 메타데이터에 기록하고 fsync한 뒤 read-back으로 검증한 다음 GraphicsEnv에 노출합니다. commit이 실패하거나 800밀리초를 넘으면 Package Manager는 영향받는 타사 패키지를 frozen 상태로 유지하고 복구 가능한 시스템 알림을 게시하며 ROLLBACK_GRAPHICS_TOKEN_BLOCKED를 기록합니다. 알 수 없는 세대로 실행하지 않습니다. 재부팅 시 새 토큰을 만들지 않고 영속 메타데이터에서 재개합니다. 일반 부팅과 순방향 업데이트가 이 barrier에 들어가지 않는다는 점도 증명하겠습니다."
+        },
+        {
+          "speaker": "Ethan Wu",
+          "en": "I own qualification. The base matrix is 2,400 rollback launches across two GPU revisions, three cache classes, two thermal states, and power cuts at six transaction boundaries. We require zero black frames longer than 500 milliseconds after the first application surface, zero GPU recoveries, zero commands from rejected native payloads, and zero incomplete replacement objects. For incompatible mixed caches, first interactive frame must remain below 3.5 seconds at the 95th percentile and 4.2 seconds at the 99th percentile on a thermally constrained device. Portable-only regression must stay below 150 milliseconds against V18 baseline. Missing event identifiers or missing camera traces count as failures, not exclusions. I will deliver the signed result set Wednesday at 11:00 Korea Standard Time.",
+          "ko": "적격성 검증은 제가 맡습니다. 기본 매트릭스는 두 GPU 리비전, 세 캐시 클래스, 두 열 상태, 여섯 트랜잭션 경계의 전원 차단을 조합한 롤백 실행 2,400회입니다. 첫 앱 surface 이후 500밀리초를 넘는 검은 화면 0회, GPU 복구 0회, 거부된 native 페이로드의 명령 0개, 불완전 교체 객체 0개를 요구합니다. 호환되지 않는 혼합 캐시는 열 제한 단말에서 첫 상호작용 프레임이 95백분위 3.5초 미만, 99백분위 4.2초 미만이어야 합니다. portable-only 회귀는 V18 기준 대비 150밀리초 미만이어야 합니다. 이벤트 식별자나 카메라 트레이스 누락은 제외가 아니라 실패입니다. 서명된 결과 집합은 수요일 11:00 한국 표준시까지 제공하겠습니다."
+        },
+        {
+          "speaker": "Hana Lee",
+          "en": "Decision recorded. G42 remains blocked until those gates pass. If they pass, I own a 60-device internal rollback soak starting Wednesday at 14:00 and a 300-device managed canary starting Thursday, December 10 at 10:00 Korea Standard Time. The canary runs for 30 hours. Expansion requires zero GPU recoveries with the new signature, incompatible-cache rate below 8 percent of rollback launches, token-barrier failure below 0.1 percent, and 99th-percentile interactive frame below 4.2 seconds. One GPU recovery or any command from rejected bytes stops the canary automatically. Performance-only breaches hold expansion for review; they do not trigger a silent threshold change. Forward rollout remains independent and unchanged.",
+          "ko": "결정을 기록합니다. 해당 게이트가 통과할 때까지 G42는 차단 상태입니다. 통과하면 제가 수요일 14:00부터 단말 60대 내부 롤백 soak를, 12월 10일 목요일 10:00 한국 표준시부터 관리 단말 300대 canary를 진행합니다. canary는 30시간 실행합니다. 확대 조건은 새 징후의 GPU 복구 0회, 롤백 실행 대비 비호환 캐시 비율 8% 미만, 토큰 barrier 실패 0.1% 미만, 상호작용 프레임 99백분위 4.2초 미만입니다. GPU 복구 한 건 또는 거부된 바이트의 명령이 하나라도 있으면 canary를 자동 중지합니다. 성능 조건만 위반하면 검토를 위해 확대를 보류하며 임계값을 조용히 바꾸지 않습니다. 순방향 배포는 독립적으로 그대로 유지합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Follow-up Meeting and Closure",
+      "title_ko": "후속 회의 및 종료",
+      "turns": [
+        {
+          "speaker": "Hana Lee",
+          "en": "The formal follow-up is Friday, December 11, 2026 at 16:30 Korea Standard Time. All four owners will attend. The review packet must link the exact driver and framework commits, digest input specification, raw validation index, canary cohort definition, and rollback controls. We will choose one outcome: expand G42 rollback qualification to 50 percent, hold the 300-device canary for another 24 hours, or withdraw G42 from the rollback lane. We will review every GPU recovery, every token barrier failure, and the ten slowest interactive-frame traces individually. Averages cannot overrule a safety breach. I will publish the signed decision and owner list by 18:00 that day.",
+          "ko": "공식 후속 회의는 2026년 12월 11일 금요일 16:30 한국 표준시입니다. 네 담당자가 모두 참석합니다. 검토 자료에는 정확한 드라이버 및 프레임워크 commit, digest 입력 명세, 원시 검증 색인, canary 코호트 정의, 롤백 제어 링크가 있어야 합니다. G42 롤백 적격성을 50%로 확대, 단말 300대 canary를 24시간 추가 유지, G42를 롤백 단계에서 철회 중 하나를 선택합니다. 모든 GPU 복구, 모든 토큰 barrier 실패, 가장 느린 상호작용 프레임 트레이스 10개를 개별 검토합니다. 평균이 안전 위반을 덮을 수 없습니다. 그날 18:00까지 서명된 결정과 담당자 목록을 게시하겠습니다."
+        },
+        {
+          "speaker": "Marcus Reed",
+          "en": "For durable closure, compatibility digest coverage must reach 100 percent of newly written native caches for two consecutive releases, and the rejected-byte execution counter must remain zero for at least 20,000 rollback launches. I will keep the legacy parser for three maintenance releases, then propose removal with measured cache population, not a calendar assumption. Before removal, telemetry must show legacy native or mixed objects below 0.05 percent. The public UUID remains unchanged, while the private digest specification becomes a reviewed driver interface document. Any future compiler schema change must update at least one digest input and pass a negative load test against the previous release. That turns today's fix into a maintained contract rather than a one-off version check.",
+          "ko": "지속 가능한 종료를 위해 새로 기록되는 native 캐시의 호환성 digest 적용률이 연속 두 릴리스에서 100%에 도달해야 하고, 최소 20,000회 롤백 실행에서 거부 바이트 실행 카운터가 0을 유지해야 합니다. legacy 파서는 유지보수 릴리스 세 번 동안 유지한 뒤 달력 가정이 아니라 측정된 캐시 분포로 제거를 제안하겠습니다. 제거 전 텔레메트리에서 legacy native 또는 혼합 객체 비율이 0.05% 미만이어야 합니다. 공개 UUID는 그대로 두고 비공개 digest 명세는 검토된 드라이버 인터페이스 문서가 됩니다. 미래 컴파일러 스키마 변경은 적어도 하나의 digest 입력을 갱신하고 이전 릴리스에 대한 부정 로드 시험을 통과해야 합니다. 그러면 오늘 수정이 일회성 버전 검사가 아니라 유지되는 계약이 됩니다."
+        },
+        {
+          "speaker": "Sofia Kim",
+          "en": "The framework barrier has separate exit criteria. After 10,000 successful rollback transactions with zero process launches before token commit, I will reduce verbose tracing but retain the durable sequence and aggregate counters. We will not remove the barrier while rollback supports vendor downgrades. I will add a conformance test that kills system_server after metadata fsync but before property publication, then verifies that reboot exposes the same token and keeps packages frozen until read-back succeeds. The test will run on every rollback-capable product configuration. If a product omits the graphics digest feature, the barrier still provides generation evidence; it does not assume the driver is safe. That separation prevents either layer from claiming the other layer's guarantee.",
+          "ko": "프레임워크 barrier에는 별도 종료 기준이 있습니다. 토큰 commit 전 프로세스 실행이 0인 성공한 롤백 트랜잭션 10,000회 뒤 상세 tracing은 줄이지만 영속 순서와 집계 카운터는 유지합니다. 롤백이 vendor downgrade를 지원하는 동안 barrier를 제거하지 않습니다. 메타데이터 fsync 후 속성 게시 전에 system_server를 종료하고, 재부팅 뒤 같은 토큰을 노출하며 read-back 성공까지 패키지를 frozen 상태로 유지하는지 확인하는 적합성 시험을 추가하겠습니다. 시험은 롤백 가능 제품 구성마다 실행합니다. 제품이 그래픽 digest 기능을 생략해도 barrier는 세대 증거를 제공하며 드라이버가 안전하다고 가정하지 않습니다. 그 분리는 어느 계층도 다른 계층의 보장을 자기 것으로 주장하지 못하게 합니다."
+        },
+        {
+          "speaker": "Ethan Wu",
+          "en": "I will run a decision rehearsal on Thursday, December 10 at 17:00 Korea Standard Time. Hana will chair it, Marcus will demonstrate one incompatible native rejection, Sofia will inject a token commit interruption, and I will show the corresponding camera and command traces. The rehearsal passes only if the dashboard, raw events, and physical output tell the same story. I will also sample 30 accepted portable-only caches and decompile their recorded class metadata to confirm that no private section was overlooked. If any sample is ambiguous, it is treated as native and the Friday expansion option is removed. The final evidence index will map each release claim to a run identifier, owner, artifact checksum, and disposition so the decision can be audited without rerunning the lab.",
+          "ko": "결정 리허설은 12월 10일 목요일 17:00 한국 표준시에 실행하겠습니다. Hana가 주재하고 Marcus는 호환되지 않는 native 캐시 거부 한 건을 시연하며, Sofia는 토큰 commit 중단을 주입하고, 저는 대응하는 카메라 및 명령 트레이스를 보여 줍니다. 대시보드, 원시 이벤트, 실제 출력이 같은 이야기를 할 때만 리허설이 통과합니다. 수락된 portable-only 캐시 30개를 표본으로 뽑아 기록된 클래스 메타데이터를 역검사해 비공개 섹션이 빠지지 않았는지도 확인하겠습니다. 표본 하나라도 모호하면 native로 처리하고 금요일 확대 선택지를 제거합니다. 최종 증거 색인은 각 릴리스 주장을 실행 식별자, 담당자, 산출물 checksum, 처리 결과에 연결해 실험실을 다시 돌리지 않고도 결정을 감사할 수 있게 합니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "have authority to decide",
+      "meaning_ko": "결정 권한이 있다",
+      "usage_ko": "회의 참가자가 실제 결정을 내릴 수 있음을 확인할 때 사용",
+      "example": "We have authority to decide whether maintenance build G42 can enter the rollback qualification lane.",
+      "practice": "The review board has authority to decide whether the exception is acceptable."
+    },
+    {
+      "phrase": "correlation alone does not prove",
+      "meaning_ko": "상관관계만으로 증명되지 않는다",
+      "usage_ko": "관찰된 연관성을 원인으로 단정하지 않을 때 사용",
+      "example": "The recovered contexts all consumed a pipeline cache created by V19, but that correlation alone does not prove the cache is malformed.",
+      "practice": "A timing correlation alone does not prove that the scheduler caused the fault."
+    },
+    {
+      "phrase": "keep the hypothesis open",
+      "meaning_ko": "가설을 계속 열어 두다",
+      "usage_ko": "반증 검토 전 결론을 보류할 때 사용",
+      "example": "I will keep the hypothesis open until we compare an incompatible cache rejection with a cold compilation on identical content.",
+      "practice": "We should keep the hypothesis open until the hardware trace arrives."
+    },
+    {
+      "phrase": "frame the decision narrowly",
+      "meaning_ko": "결정 범위를 좁게 설정하다",
+      "usage_ko": "논의와 승인 범위를 구체화할 때 사용",
+      "example": "Let us frame the decision narrowly.",
+      "practice": "Before the review, let us frame the decision narrowly."
+    },
+    {
+      "phrase": "does not promise more than the implementation",
+      "meaning_ko": "구현보다 과도하게 약속하지 않는다",
+      "usage_ko": "문서나 공지가 실제 기능을 넘지 않게 할 때 사용",
+      "example": "Please make assumptions explicit so the release note does not promise more than the implementation.",
+      "practice": "Check that the customer note does not promise more than the implementation."
+    },
+    {
+      "phrase": "keep ownership where it belongs",
+      "meaning_ko": "소유권을 원래 책임 영역에 두다",
+      "usage_ko": "책임을 잘못된 계층으로 옮기지 않을 때 사용",
+      "example": "We should keep ownership where it belongs.",
+      "practice": "The API contract helps us keep ownership where it belongs."
+    },
+    {
+      "phrase": "I object to treating every",
+      "meaning_ko": "모든 대상을 동일하게 취급하는 데 반대한다",
+      "usage_ko": "과도하게 넓은 규칙에 이견을 제시할 때 사용",
+      "example": "I object to treating every legacy cache without creation metadata as incompatible after rollback.",
+      "practice": "I object to treating every timeout as a server failure."
+    },
+    {
+      "phrase": "favor Sofia's simpler rule",
+      "meaning_ko": "Sofia의 더 단순한 규칙을 지지하다",
+      "usage_ko": "데이터가 복잡한 안보다 단순한 안을 지지할 때 사용",
+      "example": "The measurements favor Sofia's simpler rule for this release.",
+      "practice": "The field data favor Mina's simpler rule for the pilot."
+    },
+    {
+      "phrase": "a bounded decision",
+      "meaning_ko": "범위가 제한된 결정",
+      "usage_ko": "적용 조건과 한계가 명확한 결정을 말할 때 사용",
+      "example": "Then we have a bounded decision.",
+      "practice": "With those exclusions, we have a bounded decision."
+    },
+    {
+      "phrase": "fail closed",
+      "meaning_ko": "안전하게 차단되다",
+      "usage_ko": "불확실할 때 허용하지 않는 동작을 설명할 때 사용",
+      "example": "The driver will fail closed if identity parsing exceeds 20 milliseconds or allocates executable memory.",
+      "practice": "The service must fail closed when the signature is missing."
+    },
+    {
+      "phrase": "Missing event identifiers or missing camera traces count as failures, not exclusions",
+      "meaning_ko": "누락된 식별자나 트레이스는 제외가 아니라 실패로 센다",
+      "usage_ko": "누락 데이터를 합격률에서 빼지 못하게 할 때 사용",
+      "example": "Missing event identifiers or missing camera traces count as failures, not exclusions.",
+      "practice": "For this gate, missing logs count as failures, not exclusions."
+    },
+    {
+      "phrase": "Decision recorded",
+      "meaning_ko": "결정을 기록함",
+      "usage_ko": "합의된 결정을 공식적으로 확정할 때 사용",
+      "example": "Decision recorded.",
+      "practice": "Decision recorded: the rollout remains paused."
+    },
+    {
+      "phrase": "Averages cannot overrule a safety breach",
+      "meaning_ko": "평균값이 안전 위반을 무효화할 수 없다",
+      "usage_ko": "평균 지표로 치명적 예외를 가리지 못하게 할 때 사용",
+      "example": "Averages cannot overrule a safety breach.",
+      "practice": "Averages cannot overrule a safety breach in the tail data."
+    },
+    {
+      "phrase": "a maintained contract rather than a one-off version check",
+      "meaning_ko": "일회성 버전 검사가 아닌 유지되는 계약",
+      "usage_ko": "임시 조건을 장기 인터페이스로 발전시킬 때 사용",
+      "example": "That turns today's fix into a maintained contract rather than a one-off version check.",
+      "practice": "The schema should become a maintained contract rather than a one-off version check."
+    },
+    {
+      "phrase": "tell the same story",
+      "meaning_ko": "서로 같은 결론을 보여 주다",
+      "usage_ko": "여러 증거 원천의 일관성을 요구할 때 사용",
+      "example": "The rehearsal passes only if the dashboard, raw events, and physical output tell the same story.",
+      "practice": "Approval requires the logs and customer symptoms to tell the same story."
+    }
+  ]
+}
