@@ -1,0 +1,265 @@
+{
+  "date": "2026-12-07",
+  "category": "business",
+  "topic": "sw-debug",
+  "subject": "Tracing Barometer Timestamp Regressions across Sensor Hub Counter Wrap",
+  "title_ko": "센서 허브 카운터 순환 시 기압계 타임스탬프 역행 분석",
+  "summary_ko": "장기 가동한 Android 단말에서 sensor hub의 32비트 카운터 순환과 deep suspend batch 전달이 겹쳐 기압계 타임스탬프가 뒤로 이동하는 문제를 다루는 가상의 장애 분석 회의입니다. 팀들은 샘플별 확장 tick, hub instance·correlation generation 계약, 독립 CRC 기반 confidence, 선택적 격리와 정량 릴리스 gate를 결정합니다. 모든 인물·조직·단말·sensor·hub·firmware·kernel·application·build·trace·log·결함·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Yuna Choi",
+      "team": "Android Sensor Framework"
+    },
+    {
+      "name": "Owen Blake",
+      "team": "Sensor Hub Firmware"
+    },
+    {
+      "name": "Raj Patel",
+      "team": "Kernel and BSP"
+    },
+    {
+      "name": "Clara Jensen",
+      "team": "System Validation"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Incident Boundary",
+      "title_ko": "참석 확인 및 장애 경계",
+      "turns": [
+        {
+          "speaker": "Yuna Choi",
+          "en": "Good morning. Android Sensor Framework, Sensor Hub Firmware, Kernel and BSP, and System Validation are represented, so the timestamp path has an owner at every boundary. The incident is a backward jump in batched barometer timestamps after long device uptime. Nine of 260 endurance devices reproduced it between day 48 and day 51. Fitness and indoor-navigation applications discarded altitude samples for three to eleven minutes, although pressure values remained plausible and no sensor process crashed. I own the framework mapper and customer-visible behavior. Owen owns hub ticks, Raj owns transport and suspend accounting, and Clara owns reproduction and release evidence. Today we need a root cause, a bounded correction, and a shipment gate.",
+          "ko": "좋은 아침입니다. Android 센서 프레임워크, 센서 허브 펌웨어, 커널 및 BSP, 시스템 검증 팀이 참석해 타임스탬프 경로의 모든 경계에 담당자가 있습니다. 장애는 단말 장기 가동 뒤 batch 처리된 기압계 타임스탬프가 뒤로 이동하는 현상입니다. 내구 시험 단말 260대 중 9대에서 48~51일 사이에 재현됐습니다. 압력 값은 타당했고 센서 프로세스 충돌도 없었지만, 피트니스 및 실내 내비게이션 앱이 3~11분 동안 고도 샘플을 버렸습니다. 프레임워크 mapper와 사용자 노출 동작은 제가 담당합니다. Owen은 허브 tick, Raj는 전송 및 suspend 계산, Clara는 재현과 릴리스 증거를 맡습니다. 오늘은 근본 원인, 제한된 수정, 출하 게이트가 필요합니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "Sensor Hub Firmware is present. The barometer task uses a 32-bit counter at 1,000 hertz, so the raw counter wraps every 49.71 days. Firmware is supposed to increment a retained wrap epoch before publishing the first post-wrap sample. In seven affected traces, the epoch increment appears 38 to 64 samples late. I do not yet accept that the interrupt handler itself is late. The hub log ring is drained after the event and can reorder diagnostic records from two cores. Pressure acquisition continues at exactly 25 hertz, and the FIFO sequence numbers do not repeat. My team will provide a memory-level trace before we assign the defect to firmware scheduling.",
+          "ko": "센서 허브 펌웨어 팀이 참석했습니다. 기압계 작업은 1,000헤르츠의 32비트 카운터를 사용하므로 raw 카운터는 49.71일마다 순환합니다. 펌웨어는 순환 후 첫 샘플을 게시하기 전에 보존된 wrap epoch를 증가시켜야 합니다. 영향받은 트레이스 일곱 개에서는 epoch 증가가 38~64개 샘플 늦게 나타납니다. 하지만 인터럽트 핸들러 자체가 늦었다는 결론에는 아직 동의하지 않습니다. 허브 로그 링은 이벤트 뒤에 비워지며 두 코어의 진단 레코드를 재정렬할 수 있습니다. 압력 수집은 정확히 25헤르츠로 계속되고 FIFO 시퀀스 번호는 반복되지 않습니다. 펌웨어 스케줄링을 원인으로 지정하기 전에 메모리 수준 트레이스를 제공하겠습니다."
+        },
+        {
+          "speaker": "Raj Patel",
+          "en": "Kernel and BSP are present. I own mailbox delivery, boottime correlation, and deep-suspend resume. The host sees one batch containing pre-wrap and post-wrap ticks under the old epoch. That is sufficient to produce a backward conversion even if diagnostic logs are reordered. However, the host driver also contributes risk: it snapshots the epoch only once per mailbox, not once per sample. A correct firmware marker in the middle of a 96-sample batch would still be ignored until the next mailbox. In two failures, the delayed interval is longer than the hub evidence can explain. I think we have two defects that normally cancel each other until a wrap overlaps a six-hour deep-suspend window.",
+          "ko": "커널 및 BSP 팀이 참석했습니다. mailbox 전달, boottime 상관관계, deep-suspend 복귀는 제가 담당합니다. 호스트는 이전 epoch 아래에 순환 전후 tick이 함께 있는 batch 하나를 봅니다. 진단 로그가 재정렬됐더라도 이것만으로 역방향 변환이 발생할 수 있습니다. 하지만 호스트 드라이버도 위험을 만듭니다. 샘플마다가 아니라 mailbox마다 epoch를 한 번만 snapshot합니다. 96개 샘플 batch 중간에 올바른 펌웨어 marker가 있어도 다음 mailbox까지 무시됩니다. 실패 두 건에서는 지연 구간이 허브 증거만으로 설명할 수 있는 것보다 깁니다. wrap이 6시간 deep-suspend 구간과 겹칠 때까지 평소에는 서로 상쇄되는 두 결함이 있다고 봅니다."
+        },
+        {
+          "speaker": "Clara Jensen",
+          "en": "System Validation is present. I own the 55-day endurance fleet, accelerated clock tests, and application-level oracle. We reproduced the symptom without waiting 50 days by starting the hub counter 12 seconds before wrap, then entering suspend with a nearly full FIFO. A normal wake produces one small backward step of 1.2 seconds. Injecting mailbox delay expands it to 184 seconds. Holding the firmware epoch update for 50 samples expands it further, but neither injection alone matches the field tail. The combined injection does. Our independent reference barometer and camera clock remain monotonic, so the physical environment is not changing backward. The evidence supports Raj's two-defect model, but we need per-sample lineage before declaring it closed.",
+          "ko": "시스템 검증 팀이 참석했습니다. 55일 내구 fleet, 가속 시계 시험, 앱 수준 판정은 제가 맡습니다. 허브 카운터를 순환 12초 전에서 시작하고 FIFO가 거의 찬 상태로 suspend에 진입해 50일을 기다리지 않고 증상을 재현했습니다. 정상 wake에서는 1.2초의 작은 역행이 한 번 나타납니다. mailbox 지연을 주입하면 184초로 늘어납니다. 펌웨어 epoch 갱신을 50개 샘플 동안 보류하면 더 커지지만 어느 주입도 단독으로 현장 꼬리값과 일치하지 않습니다. 두 주입을 결합하면 일치합니다. 독립 기준 기압계와 카메라 시계는 단조 증가하므로 물리 환경이 뒤로 변한 것이 아닙니다. 증거는 Raj의 두 결함 모델을 지지하지만 종료를 선언하기 전에 샘플별 lineage가 필요합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Agenda and Timestamp Contract",
+      "title_ko": "안건 및 타임스탬프 계약",
+      "turns": [
+        {
+          "speaker": "Yuna Choi",
+          "en": "Let us separate continuity from accuracy. The agenda has three decisions: how each sample proves its counter epoch, how the host maps that proof into Android elapsed realtime, and what applications receive when proof is incomplete. We will not hide a backward timestamp by clamping every sample to the previous value. That would create a flat interval and corrupt vertical-speed calculations. The maintenance fix must preserve pressure ordering, expose uncertainty, and avoid resetting all sensors when only the barometer stream is affected. It also has to work across hub reset, AP reboot, and deep suspend without a network clock. Please state the invariant in terms that validation can falsify, not in terms of intended control flow.",
+          "ko": "연속성과 정확성을 구분하겠습니다. 안건에는 세 가지 결정이 있습니다. 각 샘플이 카운터 epoch를 증명하는 방법, 호스트가 그 증거를 Android elapsed realtime으로 매핑하는 방법, 증거가 불완전할 때 앱이 받는 결과입니다. 모든 샘플을 이전 값으로 clamp해 역행을 숨기지 않겠습니다. 그러면 평평한 구간이 생겨 수직 속도 계산을 손상합니다. 유지보수 수정은 압력 순서를 보존하고 불확실성을 노출하며 기압계 스트림만 영향받을 때 모든 센서를 reset하지 않아야 합니다. 네트워크 시계 없이 허브 reset, AP 재부팅, deep suspend를 지나서도 작동해야 합니다. 의도한 제어 흐름이 아니라 검증이 반증할 수 있는 불변 조건으로 설명해 주세요."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "The firmware invariant can be simple: every emitted sample carries a 64-bit logical tick assembled from a retained epoch and the 32-bit hardware counter at acquisition time. The pair is captured in one critical section before the sample enters the FIFO. A wrap marker remains for diagnostics, but correctness does not depend on the host interpreting a marker between samples. On hub reset, the epoch begins at zero under a new 16-bit hub-instance identifier. The AP must never compare logical ticks across different instances without a fresh correlation handshake. I will also duplicate the captured epoch in each FIFO block header so corruption of one sample can be detected without losing the whole batch.",
+          "ko": "펌웨어 불변 조건은 단순할 수 있습니다. 방출되는 모든 샘플은 수집 시점에 보존 epoch와 32비트 하드웨어 카운터를 결합한 64비트 logical tick을 가집니다. 두 값은 샘플이 FIFO에 들어가기 전에 하나의 critical section에서 캡처합니다. wrap marker는 진단용으로 남지만 정확성은 호스트가 샘플 사이 marker를 해석하는 데 의존하지 않습니다. 허브 reset 시 epoch는 새 16비트 hub-instance 식별자 아래에서 0부터 시작합니다. AP는 새로운 correlation handshake 없이 다른 instance의 logical tick을 비교하면 안 됩니다. 한 샘플이 손상돼도 batch 전체를 잃지 않고 검출하도록 각 FIFO block header에도 캡처 epoch를 복제하겠습니다."
+        },
+        {
+          "speaker": "Raj Patel",
+          "en": "The host invariant is that a timestamp mapping belongs to the tuple of hub instance, logical tick, and correlation generation. At resume, the driver obtains three round-trip correlation samples, discards the highest-latency one, and fits an offset using the other two. It will not reuse an offset from a previous hub instance. For a batch that spans counter wrap, each sample already contains its extended tick, so mailbox boundaries are irrelevant. If the sample epoch disagrees with the block header or the logical tick moves backward within one instance, the driver quarantines only that barometer block and requests a correlation refresh. It reports a reason-coded gap instead of inventing time or restarting the entire hub.",
+          "ko": "호스트 불변 조건은 타임스탬프 매핑이 hub instance, logical tick, correlation generation의 tuple에 속한다는 것입니다. resume 시 드라이버는 왕복 상관 샘플 세 개를 얻고 지연이 가장 큰 하나를 버린 뒤 나머지 둘로 offset을 맞춥니다. 이전 hub instance의 offset을 재사용하지 않습니다. 카운터 순환을 가로지르는 batch도 각 샘플이 확장 tick을 가지므로 mailbox 경계가 중요하지 않습니다. 샘플 epoch가 block header와 다르거나 같은 instance에서 logical tick이 뒤로 이동하면 드라이버는 해당 기압계 block만 격리하고 correlation refresh를 요청합니다. 시간을 만들어 내거나 허브 전체를 재시작하지 않고 이유 코드가 있는 gap을 보고합니다."
+        },
+        {
+          "speaker": "Clara Jensen",
+          "en": "That contract is measurable if the trace includes acquisition sequence, hub instance, raw counter, captured epoch, block epoch, correlation generation, mapped timestamp, and delivery time. I need those fields under one boot-scoped lineage identifier. The production event can hash the lineage and bucket latency, but engineering builds must retain exact values. Our oracle will compare the mapped timestamp with a laboratory pulse injected simultaneously into the pressure chamber and AP GPIO. The mapping may shift after correlation refresh, but consecutive delivered samples must preserve acquisition order and remain within 8 milliseconds of the pulse-derived timeline. A quarantined block passes only when the gap is explicit and the following block recovers without a sensor-service restart.",
+          "ko": "그 계약은 트레이스가 수집 sequence, hub instance, raw counter, 캡처 epoch, block epoch, correlation generation, 매핑 타임스탬프, 전달 시간을 포함하면 측정할 수 있습니다. 해당 필드를 하나의 boot 범위 lineage 식별자 아래에 두어야 합니다. production 이벤트는 lineage를 hash하고 지연을 구간화할 수 있지만 engineering 빌드는 정확한 값을 보존해야 합니다. 판정은 압력 챔버와 AP GPIO에 동시에 주입한 실험실 pulse를 매핑 타임스탬프와 비교합니다. correlation refresh 뒤 매핑이 이동할 수 있지만 연속 전달 샘플은 수집 순서를 보존하고 pulse 기반 타임라인의 8밀리초 이내여야 합니다. 격리 block은 gap이 명시적이고 다음 block이 sensor-service 재시작 없이 복구될 때만 통과합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Technical Disagreement and Counterevidence",
+      "title_ko": "기술 이견 및 반증",
+      "turns": [
+        {
+          "speaker": "Yuna Choi",
+          "en": "I disagree with exposing a gap for every epoch mismatch. A single corrupted duplicate epoch could quarantine 96 valid samples even when the per-sample logical ticks are monotonic and the pressure sequence is intact. Applications interpret a gap as lost motion context. I would prefer a confidence rule: accept the block when all sample epochs agree with one another, logical ticks are monotonic, and only the duplicated header differs; record degraded evidence and schedule a refresh. Quarantine when sample epochs conflict or ticks regress. This uses redundancy as evidence instead of allowing one copy to veto the other. Owen, can firmware distinguish a stale header write from a sample capture failure with separate checksums?",
+          "ko": "epoch 불일치마다 gap을 노출하는 데 반대합니다. 복제 epoch 하나만 손상돼도 샘플별 logical tick이 단조 증가하고 압력 sequence가 온전한데 유효한 샘플 96개를 격리할 수 있습니다. 앱은 gap을 동작 맥락 손실로 해석합니다. 모든 샘플 epoch가 서로 일치하고 logical tick이 단조 증가하며 복제 header만 다를 때는 block을 수락하고 증거 저하를 기록한 뒤 refresh를 예약하는 confidence 규칙을 선호합니다. 샘플 epoch가 충돌하거나 tick이 역행할 때 격리합니다. 그러면 한 복사본이 다른 복사본을 무조건 거부하지 않고 중복성을 증거로 사용합니다. Owen, 별도 checksum으로 stale header write와 샘플 캡처 실패를 구분할 수 있나요?"
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "Yes. The block header and sample array are written by different DMA phases, so each can carry an independent CRC plus a shared block sequence. If the sample CRC passes, every sample epoch agrees, and only the header CRC fails, the host may accept the samples with degraded confidence. If both CRCs pass but epochs disagree, that is a firmware invariant violation and the block must be quarantined. I want one additional rule: do not reconstruct a missing epoch from neighboring blocks. A reset can occur between them, and a plausible reconstruction could bridge two hub instances incorrectly. The request for a fresh correlation must include the observed block sequence so firmware can prove whether data was skipped.",
+          "ko": "가능합니다. block header와 sample array는 서로 다른 DMA phase에서 기록되므로 각각 독립 CRC와 공유 block sequence를 가질 수 있습니다. sample CRC가 통과하고 모든 sample epoch가 일치하며 header CRC만 실패하면 호스트가 저하된 confidence로 샘플을 수락할 수 있습니다. 두 CRC가 모두 통과했는데 epoch가 다르면 펌웨어 불변 조건 위반이므로 block을 격리해야 합니다. 규칙 하나를 추가하고 싶습니다. 누락 epoch를 이웃 block에서 재구성하면 안 됩니다. 그 사이 reset이 발생할 수 있고 그럴듯한 재구성이 두 hub instance를 잘못 연결할 수 있습니다. fresh correlation 요청에는 관찰된 block sequence를 포함해 펌웨어가 데이터 누락 여부를 증명할 수 있어야 합니다."
+        },
+        {
+          "speaker": "Raj Patel",
+          "en": "The prototype data supports that distinction. We injected 1,000 header-bit errors and accepted 1,000 blocks correctly under the sample-CRC rule, with mapped error below 3.4 milliseconds. When we injected a sample epoch error, quarantine triggered in all 500 runs. There is counterevidence against my three-sample resume correlation: during heavy mailbox traffic, two of the three round trips can share the same queue delay, so discarding only the slowest leaves a 14-millisecond offset. Five samples with median-of-slopes reduce the worst error to 5.1 milliseconds but add 22 milliseconds to resume. I recommend five samples only after deep suspend and three after an ordinary hub FIFO wake.",
+          "ko": "시제품 데이터는 그 구분을 지지합니다. header bit 오류 1,000회를 주입했고 sample-CRC 규칙 아래에서 1,000개 block을 모두 올바르게 수락했으며 매핑 오차는 3.4밀리초 미만이었습니다. sample epoch 오류를 주입했을 때는 500회 모두 격리가 동작했습니다. 제가 제안한 resume 상관 샘플 세 개에 대한 반증도 있습니다. mailbox 트래픽이 많으면 세 번 왕복 중 두 번이 같은 queue 지연을 공유할 수 있어 가장 느린 하나만 버리면 14밀리초 offset이 남습니다. 다섯 샘플과 slope 중앙값을 쓰면 최악 오차가 5.1밀리초로 줄지만 resume에 22밀리초가 추가됩니다. deep suspend 뒤에는 다섯 샘플, 일반 hub FIFO wake 뒤에는 세 샘플을 권합니다."
+        },
+        {
+          "speaker": "Clara Jensen",
+          "en": "I ran both policies against 18,000 wake cycles. The adaptive policy met the 8-millisecond accuracy budget in every deep-suspend case and added no measurable application delay because batching already holds delivery for at least 40 milliseconds. The three-sample policy failed 27 deep-suspend cycles. On ordinary wakes, five samples provide no accuracy benefit and increase power by 0.06 milliamp-hours per day. The evidence favors the adaptive rule. We also found one dangerous near-pass: clamping backward values made the application tests green while compressing 211 seconds of altitude change into the next sample. That proves Yuna's opening constraint. A flat timestamp interval is not a safe recovery, even when monotonicity dashboards look healthy.",
+          "ko": "18,000회 wake cycle에서 두 정책을 실행했습니다. 적응형 정책은 모든 deep-suspend 사례에서 8밀리초 정확도 예산을 충족했고 batching이 이미 전달을 최소 40밀리초 보류하므로 앱 지연 증가는 측정되지 않았습니다. 세 샘플 정책은 deep-suspend 27회에서 실패했습니다. 일반 wake에서는 다섯 샘플이 정확도 이점을 주지 않고 하루 전력 소모를 0.06밀리암페어시 늘립니다. 증거는 적응형 규칙을 지지합니다. 위험한 유사 합격도 하나 찾았습니다. 역행 값을 clamp하자 앱 시험은 통과했지만 211초의 고도 변화를 다음 샘플 하나로 압축했습니다. 이는 Yuna의 첫 제약을 증명합니다. 단조성 대시보드가 정상처럼 보여도 평평한 타임스탬프 구간은 안전한 복구가 아닙니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decision, Owners, and Release Gates",
+      "title_ko": "결정, 담당자 및 릴리스 게이트",
+      "turns": [
+        {
+          "speaker": "Yuna Choi",
+          "en": "Decision recorded. The framework will preserve each mapped timestamp that passes the evidence contract, surface an explicit gap for quarantined blocks, and never clamp a regression into a flat interval. I own the mapper, confidence states, and application compatibility tests. My patch is due Tuesday, December 8 at 14:00 Korea Standard Time, with code review complete by 18:00. The framework accepts degraded evidence only for a failed header CRC when the sample CRC, sample epochs, sequences, and logical ticks are internally consistent. It emits SENSOR_TIMESTAMP_EVIDENCE_DEGRADED and requests refresh. Any sample-level conflict produces SENSOR_TIMESTAMP_BLOCK_QUARANTINED. Both events retain the lineage identifier through sensor-service delivery.",
+          "ko": "결정을 기록합니다. 프레임워크는 증거 계약을 통과한 각 매핑 타임스탬프를 보존하고 격리 block에는 명시적 gap을 노출하며 역행을 평평한 구간으로 clamp하지 않습니다. mapper, confidence 상태, 앱 호환성 시험은 제가 담당합니다. 패치는 12월 8일 화요일 14:00 한국 표준시까지, 코드 리뷰는 18:00까지 완료합니다. 프레임워크는 header CRC만 실패하고 sample CRC, sample epoch, sequence, logical tick이 내부적으로 일관될 때만 저하된 증거를 수락합니다. SENSOR_TIMESTAMP_EVIDENCE_DEGRADED를 방출하고 refresh를 요청합니다. 샘플 수준 충돌은 SENSOR_TIMESTAMP_BLOCK_QUARANTINED를 만듭니다. 두 이벤트 모두 sensor-service 전달까지 lineage 식별자를 유지합니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "I own firmware capture and FIFO format. The 64-bit logical tick, hub-instance identifier, independent CRCs, and shared block sequence will be ready Tuesday at 16:00 Korea Standard Time. A signed hub image is due Wednesday, December 9 at 09:00. Unit tests will place wrap before every instruction boundary in the capture critical section, reset between adjacent blocks, corrupt each epoch bit, and fill the FIFO across wrap. The retained epoch update and sample capture use one interrupt-masked sequence no longer than 7 microseconds. If retention write verification fails, firmware stops only the barometer producer, publishes BARO_EPOCH_RETENTION_FAULT, and keeps other sensor tasks running. It will never guess an epoch from the current counter.",
+          "ko": "펌웨어 캡처와 FIFO 형식은 제가 맡습니다. 64비트 logical tick, hub-instance 식별자, 독립 CRC, 공유 block sequence를 화요일 16:00 한국 표준시까지 준비합니다. 서명된 허브 이미지는 12월 9일 수요일 09:00까지 제공합니다. 단위 시험은 캡처 critical section의 모든 명령 경계 앞에 wrap을 배치하고, 인접 block 사이 reset, 각 epoch bit 손상, wrap을 가로지르는 FIFO 포화를 포함합니다. 보존 epoch 갱신과 샘플 캡처는 7마이크로초를 넘지 않는 하나의 interrupt-masked sequence를 사용합니다. retention 기록 검증이 실패하면 펌웨어는 기압계 producer만 중지하고 BARO_EPOCH_RETENTION_FAULT를 게시하며 다른 센서 작업은 계속 실행합니다. 현재 카운터에서 epoch를 추측하지 않습니다."
+        },
+        {
+          "speaker": "Raj Patel",
+          "en": "I own the host parser, correlation generations, and selective quarantine. My kernel patch and KUnit suite are due Tuesday at 17:00 Korea Standard Time. Deep-suspend resume uses five round trips with median-of-slopes; ordinary FIFO wake uses three and discards the slowest. The driver must finish correlation within 35 milliseconds after deep suspend and 15 milliseconds after an ordinary wake. It rejects cross-instance mapping, verifies both CRC domains, and records accepted, degraded, quarantined, refresh-success, and refresh-timeout outcomes. The rollback switch disables degraded acceptance but leaves the extended tick parser active. We cannot independently disable per-sample epochs because mixing old mailbox-level semantics with the new FIFO would recreate the boundary defect.",
+          "ko": "호스트 파서, correlation generation, 선택적 격리는 제가 맡습니다. 커널 패치와 KUnit suite 기한은 화요일 17:00 한국 표준시입니다. deep-suspend resume는 왕복 다섯 번과 slope 중앙값을 사용하고, 일반 FIFO wake는 세 번 중 가장 느린 값을 버립니다. 드라이버는 deep suspend 뒤 35밀리초, 일반 wake 뒤 15밀리초 안에 correlation을 끝내야 합니다. cross-instance 매핑을 거부하고 두 CRC 영역을 검증하며 accepted, degraded, quarantined, refresh-success, refresh-timeout 결과를 기록합니다. 롤백 스위치는 저하 증거 수락을 끄지만 확장 tick 파서는 유지합니다. 샘플별 epoch만 독립적으로 끄면 이전 mailbox 수준 의미와 새 FIFO가 섞여 경계 결함을 다시 만들기 때문에 허용할 수 없습니다."
+        },
+        {
+          "speaker": "Clara Jensen",
+          "en": "I own qualification. Entry requires 3,000 accelerated wraps across normal wake, deep suspend, FIFO saturation, hub reset, AP reboot, and both CRC fault classes. We require zero backward delivered timestamps, zero flat intervals longer than one 25-hertz sample period, zero cross-instance mappings, and zero full-hub resets caused by a barometer fault. Pulse-derived timestamp error must remain below 8 milliseconds at the 99.9th percentile and below 12 milliseconds in every run. Degraded blocks must recover within two subsequent blocks; quarantined gaps must be explicit. We also require ten physical devices to run 55 real days without acceleration. Missing lineage or reference pulses count as failed runs. I will publish the signed matrix Thursday at 11:00 Korea Standard Time.",
+          "ko": "적격성 검증은 제가 담당합니다. 진입 조건은 정상 wake, deep suspend, FIFO 포화, 허브 reset, AP 재부팅, 두 CRC 결함 클래스를 조합한 가속 wrap 3,000회입니다. 전달 타임스탬프 역행 0회, 25헤르츠 샘플 한 주기보다 긴 평평한 구간 0회, cross-instance 매핑 0회, 기압계 결함으로 인한 전체 허브 reset 0회를 요구합니다. pulse 기반 타임스탬프 오차는 99.9백분위 8밀리초 미만이고 모든 실행에서 12밀리초 미만이어야 합니다. 저하 block은 이후 두 block 안에 복구하고 격리 gap은 명시적이어야 합니다. 물리 단말 10대가 가속 없이 실제 55일을 실행하는 시험도 필요합니다. lineage나 기준 pulse 누락은 실패한 실행으로 계산합니다. 서명된 매트릭스를 목요일 11:00 한국 표준시까지 게시하겠습니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Follow-up Review and Closure Criteria",
+      "title_ko": "후속 검토 및 종료 기준",
+      "turns": [
+        {
+          "speaker": "Yuna Choi",
+          "en": "The formal follow-up is Friday, December 11, 2026 at 15:30 Korea Standard Time. All four owners will attend. The packet must link exact firmware, kernel, and framework commits, the FIFO schema, accelerated-wrap matrix, real-time endurance status, and rollback controls. We will choose one of three outcomes: approve the maintenance integration, hold for another endurance checkpoint, or reject the patch set and keep the previous barometer stack. We will inspect every quarantine, every correlation timeout, and the twenty largest pulse errors individually. An average cannot cancel a timestamp regression. I will publish the decision, owners, unresolved risks, and next checkpoint by 17:30 that day.",
+          "ko": "공식 후속 회의는 2026년 12월 11일 금요일 15:30 한국 표준시입니다. 네 담당자가 모두 참석합니다. 자료에는 정확한 펌웨어, 커널, 프레임워크 commit, FIFO schema, 가속 wrap 매트릭스, 실제 시간 내구 상태, 롤백 제어 링크가 있어야 합니다. 유지보수 통합 승인, 다음 내구 checkpoint까지 보류, 패치 세트 거부 후 이전 기압계 stack 유지 중 하나를 선택합니다. 모든 격리, 모든 correlation timeout, pulse 오차가 가장 큰 20개를 개별 검토합니다. 평균값이 타임스탬프 역행을 상쇄할 수 없습니다. 그날 17:30까지 결정, 담당자, 미해결 위험, 다음 checkpoint를 게시하겠습니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "For durable closure, every batched sensor that uses a wrapping hardware counter must adopt the per-sample epoch pattern or document why its width exceeds product lifetime. I will audit barometer, ambient light, magnetometer, and proximity producers by December 18. This incident closes only when the barometer reaches two consecutive firmware releases with 100 percent extended-tick coverage and zero invariant violations across 30,000 accelerated wraps. We will retain the wrap marker for diagnostics but remove correctness dependencies on it. Any future FIFO schema change must include a cross-version parser test and a reset-between-blocks test. That converts a local fix into a reusable timing contract without forcing unrelated sensors into the same release.",
+          "ko": "지속 가능한 종료를 위해 순환하는 하드웨어 카운터를 쓰는 모든 batch 센서는 샘플별 epoch 패턴을 채택하거나 비트 폭이 제품 수명보다 긴 이유를 문서화해야 합니다. 12월 18일까지 기압계, 조도, 자력계, 근접 센서 producer를 감사하겠습니다. 기압계가 연속 두 펌웨어 릴리스에서 확장 tick 적용률 100%를 달성하고 가속 wrap 30,000회에서 불변 조건 위반이 0일 때 이 사건을 종료합니다. wrap marker는 진단용으로 유지하지만 정확성은 더 이상 의존하지 않습니다. 미래 FIFO schema 변경은 cross-version parser 시험과 block 사이 reset 시험을 포함해야 합니다. 그러면 관련 없는 센서를 같은 릴리스에 강제로 넣지 않으면서 로컬 수정을 재사용 가능한 시간 계약으로 바꿀 수 있습니다."
+        },
+        {
+          "speaker": "Raj Patel",
+          "en": "The host has separate exit criteria. After 20,000 deep-suspend correlations with 99.9 percent below 8 milliseconds and no cross-instance mapping, I will reduce exact engineering fields in production telemetry, but retain outcome counters and hashed lineage. The selective quarantine and correlation-generation checks remain permanent while the hub can reset independently of the AP. I will add a presubmit test that replays mixed old and new FIFO blocks and proves the parser fails closed rather than interpreting an old block as a new one. We also need a dashboard split by wake reason; combining ordinary wakes with deep suspend would make the latency tail look healthier than it is. No threshold changes are allowed without raw trace review.",
+          "ko": "호스트에는 별도 종료 기준이 있습니다. deep-suspend correlation 20,000회에서 99.9%가 8밀리초 미만이고 cross-instance 매핑이 없으면 production 텔레메트리의 정확한 engineering 필드를 줄이되 결과 카운터와 hash lineage는 유지하겠습니다. 허브가 AP와 독립적으로 reset할 수 있는 동안 선택적 격리와 correlation-generation 검사는 영구 유지합니다. 이전 및 새 FIFO block을 섞어 재생하고 파서가 이전 block을 새 것으로 해석하지 않고 fail-closed하는지 증명하는 presubmit 시험도 추가합니다. wake reason별로 분리된 대시보드도 필요합니다. 일반 wake와 deep suspend를 합치면 지연 꼬리값이 실제보다 건강해 보입니다. 원시 트레이스 검토 없이 임계값을 바꾸면 안 됩니다."
+        },
+        {
+          "speaker": "Clara Jensen",
+          "en": "The decision rehearsal is Thursday, December 10 at 17:30 Korea Standard Time. Yuna will chair it, Owen will force a counter wrap inside a full FIFO, Raj will inject one header CRC failure and one sample epoch conflict, and I will show the pulse oracle beside application delivery. The rehearsal passes only if the sample-CRC case is accepted with degraded evidence, the epoch conflict is quarantined, and neither case resets unrelated sensors. I will also select 40 runs from outside the prepared demonstration and recompute timestamps from raw fields. If any recomputed value differs by more than one microsecond, Friday approval is removed. The evidence index will map every release claim to a run, checksum, owner, and disposition.",
+          "ko": "결정 리허설은 12월 10일 목요일 17:30 한국 표준시입니다. Yuna가 주재하고 Owen은 가득 찬 FIFO 안에서 카운터 wrap을 강제하며, Raj는 header CRC 실패 한 건과 sample epoch 충돌 한 건을 주입하고, 저는 앱 전달 옆에 pulse 판정을 보여 줍니다. sample-CRC 사례가 저하 증거로 수락되고 epoch 충돌은 격리되며 두 사례 모두 관련 없는 센서를 reset하지 않을 때만 리허설이 통과합니다. 준비된 시연 밖의 실행 40개도 선택해 raw 필드에서 타임스탬프를 다시 계산하겠습니다. 재계산 값 하나라도 1마이크로초보다 많이 다르면 금요일 승인을 제거합니다. 증거 색인은 모든 릴리스 주장을 실행, checksum, 담당자, 처리 결과에 연결합니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "has an owner at every boundary",
+      "meaning_ko": "모든 경계에 담당자가 있다",
+      "usage_ko": "종단간 경로의 책임자를 확인할 때 사용",
+      "example": "Android Sensor Framework, Sensor Hub Firmware, Kernel and BSP, and System Validation are represented, so the timestamp path has an owner at every boundary.",
+      "practice": "The recovery flow now has an owner at every boundary."
+    },
+    {
+      "phrase": "do not yet accept",
+      "meaning_ko": "아직 받아들이지 않는다",
+      "usage_ko": "증거가 부족해 초기 결론을 보류할 때 사용",
+      "example": "I do not yet accept that the interrupt handler itself is late.",
+      "practice": "We do not yet accept that the retry caused the outage."
+    },
+    {
+      "phrase": "two defects that normally cancel each other",
+      "meaning_ko": "평소에는 서로 상쇄되는 두 결함",
+      "usage_ko": "복합 조건에서 드러나는 상호작용을 설명할 때 사용",
+      "example": "I think we have two defects that normally cancel each other until a wrap overlaps a six-hour deep-suspend window.",
+      "practice": "The trace suggests two defects that normally cancel each other."
+    },
+    {
+      "phrase": "separate continuity from accuracy",
+      "meaning_ko": "연속성과 정확성을 구분하다",
+      "usage_ko": "비슷해 보이는 품질 목표를 분리할 때 사용",
+      "example": "Let us separate continuity from accuracy.",
+      "practice": "Before choosing a metric, separate continuity from accuracy."
+    },
+    {
+      "phrase": "validation can falsify",
+      "meaning_ko": "검증이 반증할 수 있다",
+      "usage_ko": "시험 가능한 형태의 요구사항을 요청할 때 사용",
+      "example": "Please state the invariant in terms that validation can falsify, not in terms of intended control flow.",
+      "practice": "Write the claim so validation can falsify it."
+    },
+    {
+      "phrase": "correctness does not depend on",
+      "meaning_ko": "정확성이 의존하지 않는다",
+      "usage_ko": "진단 신호와 필수 계약을 분리할 때 사용",
+      "example": "A wrap marker remains for diagnostics, but correctness does not depend on the host interpreting a marker between samples.",
+      "practice": "Correctness does not depend on log arrival order."
+    },
+    {
+      "phrase": "quarantines only that barometer block",
+      "meaning_ko": "해당 기압계 블록만 격리한다",
+      "usage_ko": "영향 범위를 최소화한 복구를 설명할 때 사용",
+      "example": "If the sample epoch disagrees with the block header or the logical tick moves backward within one instance, the driver quarantines only that barometer block and requests a correlation refresh.",
+      "practice": "The parser quarantines only that record group."
+    },
+    {
+      "phrase": "I disagree with exposing a gap for every",
+      "meaning_ko": "모든 경우에 gap을 노출하는 데 반대한다",
+      "usage_ko": "과도한 오류 처리에 이견을 제시할 때 사용",
+      "example": "I disagree with exposing a gap for every epoch mismatch.",
+      "practice": "I disagree with exposing a warning for every retry."
+    },
+    {
+      "phrase": "uses redundancy as evidence",
+      "meaning_ko": "중복 정보를 증거로 활용한다",
+      "usage_ko": "복제 필드를 단순 veto가 아닌 검증에 쓸 때 사용",
+      "example": "This uses redundancy as evidence instead of allowing one copy to veto the other.",
+      "practice": "The checker uses redundancy as evidence."
+    },
+    {
+      "phrase": "The prototype data supports that distinction",
+      "meaning_ko": "시제품 데이터가 그 구분을 지지한다",
+      "usage_ko": "실험 결과가 설계 구분을 뒷받침할 때 사용",
+      "example": "The prototype data supports that distinction.",
+      "practice": "The overnight test data supports that distinction."
+    },
+    {
+      "phrase": "The evidence favors the adaptive rule",
+      "meaning_ko": "증거가 적응형 규칙을 지지한다",
+      "usage_ko": "조건별 정책이 데이터상 더 나을 때 사용",
+      "example": "The evidence favors the adaptive rule.",
+      "practice": "The field evidence favors the adaptive rule."
+    },
+    {
+      "phrase": "Decision recorded",
+      "meaning_ko": "결정을 기록함",
+      "usage_ko": "합의 사항을 공식 확정할 때 사용",
+      "example": "Decision recorded.",
+      "practice": "Decision recorded: the old fallback remains disabled."
+    },
+    {
+      "phrase": "Missing lineage or reference pulses count as failed runs",
+      "meaning_ko": "lineage나 기준 pulse 누락은 실패로 센다",
+      "usage_ko": "누락 데이터를 합격률에서 제외하지 못하게 할 때 사용",
+      "example": "Missing lineage or reference pulses count as failed runs.",
+      "practice": "Missing checksums count as failed runs."
+    },
+    {
+      "phrase": "An average cannot cancel a timestamp regression",
+      "meaning_ko": "평균값이 타임스탬프 역행을 상쇄할 수 없다",
+      "usage_ko": "평균으로 치명적 예외를 가리지 못하게 할 때 사용",
+      "example": "An average cannot cancel a timestamp regression.",
+      "practice": "An average cannot cancel a security violation."
+    },
+    {
+      "phrase": "fails closed rather than interpreting",
+      "meaning_ko": "해석하지 않고 안전하게 차단한다",
+      "usage_ko": "모호한 입력을 허용하지 않는 동작을 설명할 때 사용",
+      "example": "I will add a presubmit test that replays mixed old and new FIFO blocks and proves the parser fails closed rather than interpreting an old block as a new one.",
+      "practice": "The loader fails closed rather than interpreting unsigned metadata."
+    }
+  ]
+}
