@@ -1,0 +1,270 @@
+{
+  "date": "2026-12-08",
+  "category": "business",
+  "topic": "sw-status",
+  "subject": "Reviewing IPv4 Route Loss during Work Profile VPN Policy Refresh",
+  "title_ko": "업무 프로필 VPN 정책 갱신 중 IPv4 경로 유실 현황 검토",
+  "summary_ko": "업무 프로필의 always-on VPN 정책과 UID 범위를 동시에 갱신할 때 이전 세대의 cleanup이 새 CLAT 경로를 제거해 IPv4 연결이 잠시 끊기는 문제를 다루는 가상의 Android 시스템 SW 현황 회의입니다. 팀들은 receipt 기반 route 소유권, atomic structural readiness, tenant별 verification 정책과 정량 배포 gate를 결정합니다. 모든 인물·조직·단말·network·VPN·server·gateway·build·trace·log·결함·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Mina Park",
+      "team": "Android Connectivity Framework"
+    },
+    {
+      "name": "Ethan Cole",
+      "team": "Kernel Networking"
+    },
+    {
+      "name": "Priya Nair",
+      "team": "Enterprise VPN Client"
+    },
+    {
+      "name": "Lucas Meyer",
+      "team": "System Validation"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Release Status Boundary",
+      "title_ko": "참석 확인 및 릴리스 현황 경계",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "Good morning. Connectivity Framework, Kernel Networking, Enterprise VPN Client, and System Validation are represented. We are reviewing an IPv4 outage affecting managed work-profile applications after an always-on VPN policy refresh. IPv6 traffic continues, the VPN icon stays visible, and personal-profile applications remain online, so ordinary smoke tests report a healthy device. In 31 of 420 managed test devices, however, IPv4-only corporate endpoints were unreachable for 38 to 52 seconds. I own Android network assignment and policy sequencing. Ethan owns CLAT routes and netfilter state, Priya owns VPN handover, and Lucas owns the independent packet oracle and release gate. We need an evidence-backed disposition today.",
+          "ko": "좋은 아침입니다. Connectivity Framework, Kernel Networking, Enterprise VPN Client, System Validation 팀이 참석했습니다. always-on VPN 정책 갱신 뒤 관리형 업무 프로필 앱에서 발생하는 IPv4 중단을 검토합니다. IPv6 트래픽은 계속되고 VPN 아이콘도 유지되며 개인 프로필 앱은 온라인이어서 일반 smoke test는 단말을 정상으로 보고합니다. 하지만 관리형 시험 단말 420대 중 31대에서 IPv4 전용 사내 endpoint가 38~52초 동안 도달 불가능했습니다. 저는 Android 네트워크 할당과 정책 순서를 담당합니다. Ethan은 CLAT route와 netfilter 상태, Priya는 VPN 전환, Lucas는 독립 packet 판정과 릴리스 gate를 맡습니다. 오늘 증거에 기반한 결론이 필요합니다."
+        },
+        {
+          "speaker": "Ethan Cole",
+          "en": "Kernel Networking is present. The failed capture has a specific sequence: a new VPN interface is registered, its work-profile UID range becomes active, and then the previous interface is torn down. During teardown, a legacy cleanup routine removes the CLAT host route because it keys the route only by table and destination. It does not prove which VPN generation installed it. The new interface still exists, but its IPv4 packets have no translation path until periodic reconciliation runs 45 seconds later. I do not yet call that the only defect. Framework publishes the new network before the replacement route is observable, so even perfect cleanup would leave a shorter black hole.",
+          "ko": "Kernel Networking 팀이 참석했습니다. 실패 capture에는 구체적인 순서가 있습니다. 새 VPN interface가 등록되고 업무 프로필 UID 범위가 활성화된 다음 이전 interface가 해제됩니다. 해제 중 legacy cleanup routine은 table과 destination만으로 route를 식별해 CLAT host route를 제거합니다. 어느 VPN generation이 설치했는지는 증명하지 않습니다. 새 interface는 남지만 45초 뒤 주기적 reconciliation이 실행될 때까지 IPv4 packet에는 translation path가 없습니다. 다만 이것만을 유일한 결함이라 부르지는 않겠습니다. Framework가 대체 route를 관찰할 수 있기 전에 새 network를 게시하므로 cleanup이 완벽해도 더 짧은 black hole이 생깁니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "The VPN client is present. Our handover overlaps tunnels for up to twelve seconds so established sessions can drain. The old tunnel receives a revoke callback only after the new tunnel completes device authentication. In affected traces, authentication succeeds in 620 to 910 milliseconds, but Android marks the candidate network available about 140 milliseconds earlier. We assumed availability meant that both IPv6 and translated IPv4 were ready. That assumption is not written in the interface contract. I also found that our client retries IPv4 health checks on the candidate while the old tunnel remains authorized, making the visible outage resemble a server timeout instead of a local routing gap.",
+          "ko": "VPN client 팀이 참석했습니다. 기존 session이 빠져나가도록 tunnel을 최대 12초 동안 겹칩니다. 이전 tunnel은 새 tunnel의 단말 인증이 끝난 뒤 revoke callback을 받습니다. 영향받은 trace에서 인증은 620~910밀리초에 성공하지만 Android는 약 140밀리초 먼저 candidate network를 available로 표시합니다. 우리는 availability가 IPv6와 변환된 IPv4가 모두 준비됐다는 뜻이라고 가정했지만 interface contract에는 없습니다. 또한 이전 tunnel이 승인된 동안 client가 candidate에서 IPv4 health check를 재시도해 중단이 로컬 routing gap이 아니라 server timeout처럼 보입니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "System Validation is present. We reproduced the issue using one IPv6-only access point, a local NAT64 gateway, and two deterministic VPN peers. A policy refresh with no UID-range change never fails. Changing the work-profile UID range while rotating the tunnel fails in 73 of 100 runs. Holding the old interface for another minute does not prevent failure; delaying its route cleanup does. Conversely, publishing the candidate early creates a 120-to-190-millisecond IPv4 loss even when cleanup is disabled. Those results support two boundaries: route ownership is ambiguous, and readiness is premature. Our packet oracle timestamps the first translated SYN independently of the VPN client's health result.",
+          "ko": "System Validation 팀이 참석했습니다. IPv6 전용 access point 하나, 로컬 NAT64 gateway, 결정론적 VPN peer 두 개로 문제를 재현했습니다. UID 범위가 바뀌지 않는 정책 갱신은 실패하지 않습니다. tunnel을 교체하면서 업무 프로필 UID 범위를 바꾸면 100회 중 73회 실패합니다. 이전 interface를 1분 더 유지해도 실패를 막지 못하지만 route cleanup을 늦추면 막습니다. 반대로 cleanup을 꺼도 candidate를 일찍 게시하면 120~190밀리초 IPv4 손실이 생깁니다. 결과는 route 소유권 모호성과 조기 readiness라는 두 경계를 지지합니다. packet oracle은 VPN client health 결과와 독립적으로 최초 translated SYN 시각을 기록합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Agenda and Evidence Contract",
+      "title_ko": "안건 및 증거 계약",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "Let us define the contract before choosing a patch. No network may become the default for a UID until every required address family has a proven path. Deleting state requires ownership evidence, not merely a matching destination. A failed replacement must leave the previous authorized path usable without leaking work-profile traffic outside the VPN. We need to decide how readiness is acknowledged, how route ownership survives overlapping interfaces, and which component can abort a handover. A timer is not proof of readiness, and periodic repair is not an acceptable recovery path. Please express each proposal as an observable transition with one owner, one timeout, and one negative test.",
+          "ko": "patch를 고르기 전에 contract를 정의하겠습니다. 필요한 모든 address family에 검증된 path가 생기기 전에는 network가 UID의 default가 되면 안 됩니다. state 삭제에는 destination 일치가 아니라 소유권 증거가 필요합니다. 교체 실패 시 업무 프로필 traffic을 VPN 밖으로 유출하지 않으면서 이전 승인 path를 사용할 수 있어야 합니다. readiness 확인 방식, 겹치는 interface 사이 route 소유권, handover 중단 주체를 정해야 합니다. timer는 readiness 증거가 아니며 주기적 repair도 허용되지 않습니다. 각 제안을 단일 담당자·timeout·negative test가 있는 관찰 가능한 transition으로 표현해 주세요."
+        },
+        {
+          "speaker": "Ethan Cole",
+          "en": "I propose a route lease identified by network ID, VPN generation, UID-range digest, and address family. The kernel helper installs the CLAT route under that lease and returns an immutable receipt containing table, interface index, and rule priority. Cleanup must present the same receipt; otherwise it receives ESTALE and removes nothing. A route is not shared merely because two generations resolve to the same prefix. Each lease references the underlying translation instance, so overlapping VPNs can coexist without duplicating packet processing. If the candidate generation is abandoned, releasing its receipt cannot touch the old generation. KUnit will permute install, publish, revoke, and cleanup across every ordering boundary.",
+          "ko": "network ID, VPN generation, UID-range digest, address family로 식별되는 route lease를 제안합니다. kernel helper가 해당 lease 아래 CLAT route를 설치하고 table, interface index, rule priority가 든 변경 불가능한 receipt를 반환합니다. cleanup은 같은 receipt를 제시해야 하며 아니면 ESTALE을 받고 아무것도 제거하지 않습니다. 두 generation이 같은 prefix를 써도 route를 공유하지 않습니다. 각 lease는 underlying translation instance를 참조하므로 겹치는 VPN이 packet 처리를 중복하지 않고 공존합니다. candidate generation을 포기해도 그 receipt 해제는 이전 generation에 닿지 않습니다. KUnit은 install·publish·revoke·cleanup의 모든 순서를 바꿔 시험합니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "The client can provide a two-part readiness witness. After authentication, it sends one protected IPv6 probe and one protected IPv4 probe through the candidate tunnel. The IPv4 probe must traverse CLAT and return from a validation address inside the test domain. The client reports READY only when both replies carry the candidate generation and observed UID-range digest. A reply from the old tunnel cannot satisfy the witness. If either family is unavailable after two seconds, the candidate remains PREPARED, the old tunnel stays authoritative, and the client reports a reason code rather than retrying invisibly. Production probes use no customer endpoint and carry no application payload.",
+          "ko": "client는 두 부분의 readiness witness를 제공할 수 있습니다. 인증 뒤 candidate tunnel로 보호된 IPv6 probe 하나와 IPv4 probe 하나를 보냅니다. IPv4 probe는 CLAT를 통과해 test domain 내부 validation address에서 돌아와야 합니다. 두 reply가 candidate generation과 관찰된 UID-range digest를 포함할 때만 READY를 보고합니다. 이전 tunnel의 reply는 witness를 충족하지 못합니다. 2초 뒤에도 어느 한 family가 unavailable이면 candidate는 PREPARED에 머물고 이전 tunnel이 authoritative 상태를 유지하며 client는 보이지 않게 재시도하지 않고 reason code를 보고합니다. production probe는 고객 endpoint나 application payload를 쓰지 않습니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "That is testable, but I want the oracle outside both components. The lab gateway will stamp probe generation, ingress interface, translated source, and return interface. Android trace will record lease receipt hash, UID digest, readiness state, selected network, and revoke reason under one handover identifier. A pass requires that no work-profile packet appears on an unprotected interface, every selected address family has a matching successful probe, and the old path remains selectable until the candidate is READY. We will inject lost replies, duplicated replies, stale generation tags, UID expansion, UID contraction, and NAT64 prefix rotation. Missing evidence counts as a failed handover rather than an excluded sample.",
+          "ko": "측정 가능하지만 oracle은 두 component 밖에 두겠습니다. lab gateway는 probe generation, ingress interface, translated source, return interface를 기록합니다. Android trace는 lease receipt hash, UID digest, readiness state, selected network, revoke reason을 하나의 handover identifier 아래 기록합니다. 합격하려면 업무 프로필 packet이 보호되지 않은 interface에 나타나지 않고 선택된 모든 address family에 일치하는 성공 probe가 있으며 candidate가 READY가 될 때까지 이전 path를 선택할 수 있어야 합니다. reply 손실·중복, stale generation tag, UID 확대·축소, NAT64 prefix 교체를 주입합니다. 증거 누락은 sample 제외가 아니라 실패한 handover입니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Technical Disagreement and Counterevidence",
+      "title_ko": "기술 이견 및 반증",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "I disagree with making an active network probe the only readiness signal. An enterprise firewall may block the validation address while ordinary corporate traffic would work, turning a measurement policy into an outage. Framework already knows when the CLAT interface, UID rules, and VPN binding are committed. I prefer a local structural witness for publication, followed by the end-to-end probe as confidence evidence. If the local transaction is atomic, the user should not wait for a remote round trip. Priya's reason codes remain valuable, but a remote service cannot become part of Android's correctness dependency. Can we separate the safety predicate from reachability confidence instead of reducing both to one boolean?",
+          "ko": "active network probe를 유일한 readiness 신호로 삼는 데 반대합니다. enterprise firewall이 validation address는 막지만 일반 사내 traffic은 허용할 수 있어 측정 정책이 중단을 만들 수 있습니다. Framework는 CLAT interface, UID rule, VPN binding의 commit 여부를 이미 압니다. 게시에는 local structural witness를 쓰고 end-to-end probe는 confidence 증거로 뒤따르게 하고 싶습니다. local transaction이 atomic하다면 사용자가 remote round trip을 기다리면 안 됩니다. Priya의 reason code는 유용하지만 remote service가 Android 정확성 의존성이 될 수는 없습니다. safety predicate와 reachability confidence를 하나의 boolean으로 축소하지 말고 분리할 수 있을까요?"
+        },
+        {
+          "speaker": "Ethan Cole",
+          "en": "I agree with the separation, with one constraint. Local readiness is true only after one atomic netlink transaction installs the generation-bound route, UID rules, and reject guard for every required family. The kernel returns a commit sequence and a read-back digest; Framework must compare that digest with the requested lease before publication. This proves construction, not external reachability. The probe then raises confidence from STRUCTURALLY_READY to VERIFIED, but failure does not tear down a structurally sound candidate unless policy explicitly requires verification. Counterevidence from my prototype matters: separate transactions passed 9,994 of 10,000 runs yet produced six packet escapes between rule installation and guard placement. Atomic installation produced none.",
+          "ko": "분리에 동의하지만 제약이 있습니다. local readiness는 하나의 atomic netlink transaction이 필요한 모든 family에 generation-bound route, UID rule, reject guard를 설치한 뒤에만 true입니다. kernel은 commit sequence와 read-back digest를 반환하고 Framework는 게시 전에 요청 lease와 digest를 비교해야 합니다. 이는 구성을 증명하지 외부 reachability를 증명하지 않습니다. probe는 confidence를 STRUCTURALLY_READY에서 VERIFIED로 높이지만 정책이 명시적으로 요구하지 않으면 실패가 구조적으로 정상인 candidate를 해제하지 않습니다. prototype의 반증도 중요합니다. 분리 transaction은 10,000회 중 9,994회 통과했지만 rule 설치와 guard 배치 사이에 packet escape 6건이 발생했습니다. atomic 설치에서는 0건이었습니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "That resolves my concern if policy can declare which confidence is required. A regulated tenant may require VERIFIED before handover, while a general tenant may accept STRUCTURALLY_READY and verify asynchronously. The client will expose the probe result without redefining network availability. I do want a bounded fallback: if verification is required and the candidate misses the two-second deadline, the old tunnel remains authoritative for up to 30 seconds while the candidate is diagnosed. After that, the handover aborts and candidate credentials are discarded. It must not silently downgrade the tenant's requirement. I will also remove the retry loop that currently hides whether the first IPv4 attempt used the old or new tunnel.",
+          "ko": "정책이 필요한 confidence를 선언할 수 있다면 우려가 해결됩니다. 규제 tenant는 handover 전에 VERIFIED를 요구할 수 있고 일반 tenant는 STRUCTURALLY_READY를 수락하고 비동기로 verify할 수 있습니다. client는 network availability를 다시 정의하지 않고 probe 결과를 노출합니다. 제한된 fallback은 필요합니다. verification이 필수인데 candidate가 2초 deadline을 놓치면 candidate를 진단하는 동안 이전 tunnel이 최대 30초 authoritative 상태를 유지합니다. 이후 handover를 중단하고 candidate credential을 폐기합니다. tenant 요구를 몰래 낮추면 안 됩니다. 최초 IPv4 시도가 이전 tunnel과 새 tunnel 중 어디를 썼는지 숨기는 현재 retry loop도 제거하겠습니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "The data favors that model. We ran 12,000 handovers with atomic structural readiness and delayed, blocked, or corrupted probes. There were zero unprotected packets and zero IPv4 gaps after publication. A blocked probe kept general tenants online at STRUCTURALLY_READY, while regulated tenants stayed on the old tunnel and aborted at the declared deadline. We found one near-pass: a stale reply had the correct generation but the previous UID digest. Accepting generation alone moved 37 newly added UIDs onto a route that did not authorize them. Therefore both fields are mandatory. Aggregate success cannot cover a single policy escape; each handover must reconcile selected UID digest, receipt digest, and probe digest.",
+          "ko": "data는 그 모델을 지지합니다. atomic structural readiness와 지연·차단·손상 probe를 조합해 handover 12,000회를 실행했습니다. 보호되지 않은 packet은 0건이고 게시 뒤 IPv4 gap도 0건이었습니다. probe가 차단돼도 일반 tenant는 STRUCTURALLY_READY로 온라인을 유지했고 규제 tenant는 이전 tunnel에 머물다 선언된 deadline에 중단했습니다. 위험한 유사 합격도 찾았습니다. stale reply가 generation은 맞지만 이전 UID digest를 가졌습니다. generation만 수락하면 새로 추가된 UID 37개가 승인하지 않는 route로 이동했습니다. 따라서 두 필드가 모두 필수입니다. 전체 성공률이 단일 policy escape를 가릴 수 없으며 각 handover는 선택된 UID digest, receipt digest, probe digest를 대조해야 합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decision Owners and Quantified Gates",
+      "title_ko": "결정, 담당자 및 정량 게이트",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "Decision recorded. Framework will implement PREPARED, STRUCTURALLY_READY, VERIFIED, AUTHORITATIVE, and ABORTED states. Publication for a UID range requires an atomic kernel receipt whose generation and UID digest exactly match the candidate. Tenant policy decides whether STRUCTURALLY_READY or VERIFIED permits the authoritative switch; no component may weaken that choice. I own the state machine, policy mapping, and rollback flag. My change is due Wednesday, December 9 at 15:00 Korea Standard Time, with API review complete by 19:00. The rollback flag keeps the old publication path only for unmanaged devices; managed work profiles fail closed rather than returning to ambiguous cleanup.",
+          "ko": "결정을 기록합니다. Framework는 PREPARED, STRUCTURALLY_READY, VERIFIED, AUTHORITATIVE, ABORTED 상태를 구현합니다. UID 범위 게시는 generation과 UID digest가 candidate와 정확히 일치하는 atomic kernel receipt가 필요합니다. tenant policy가 STRUCTURALLY_READY와 VERIFIED 중 어느 상태에서 authoritative 전환을 허용할지 정하며 어떤 component도 이를 약화할 수 없습니다. state machine, policy mapping, rollback flag는 제가 맡습니다. 변경은 12월 9일 수요일 15:00 한국 표준시까지, API review는 19:00까지 완료합니다. rollback flag는 unmanaged 단말에만 이전 게시 경로를 유지하고 관리형 업무 프로필은 모호한 cleanup으로 돌아가지 않고 fail closed합니다."
+        },
+        {
+          "speaker": "Ethan Cole",
+          "en": "I own the lease API, atomic netlink transaction, and receipt validation. The kernel patch and KUnit suite are due Wednesday at 17:00 Korea Standard Time. Acceptance requires 50,000 randomized orderings with zero stale deletion, zero UID leakage, and zero partial family publication. Receipt lookup must remain below 80 microseconds at the 99.9th percentile with 64 concurrent leases. A fault after route installation but before commit must roll back every rule in the transaction. The compatibility path supports the current client for one maintenance release, but it cannot overlap generations; Framework will serialize legacy handovers. Mixed new and legacy cleanup receives a distinct telemetry reason and is excluded from staged expansion.",
+          "ko": "lease API, atomic netlink transaction, receipt validation은 제가 맡습니다. kernel patch와 KUnit suite는 수요일 17:00 한국 표준시까지입니다. 인수 조건은 무작위 순서 50,000회에서 stale deletion 0건, UID leakage 0건, 일부 family 게시 0건입니다. 동시 lease 64개에서 receipt lookup 99.9백분위가 80마이크로초 미만이어야 합니다. route 설치 뒤 commit 전 fault는 transaction의 모든 rule을 rollback해야 합니다. compatibility path는 한 번의 maintenance release 동안 현재 client를 지원하지만 generation을 겹칠 수 없어 Framework가 legacy handover를 serialize합니다. 새 cleanup과 legacy cleanup 혼합은 별도 telemetry reason을 받고 단계적 확대에서 제외됩니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I own generation-tagged probes, tenant confidence policy, and bounded abort. The client build is due Thursday, December 10 at 10:00 Korea Standard Time. It will never reuse a probe reply across a UID digest, even when generation and tunnel identity match. Required verification gets two seconds for the first decision and a 30-second diagnostic hold on the old tunnel; optional verification never blocks a structurally ready handover. Candidate secrets are erased within 500 milliseconds after ABORTED. The client emits exactly one terminal outcome for each handover identifier. My rollback disables probes but cannot bypass receipt validation, because route ownership is the safety fix rather than an experiment.",
+          "ko": "generation-tagged probe, tenant confidence policy, 제한된 abort는 제가 맡습니다. client build는 12월 10일 목요일 10:00 한국 표준시까지입니다. generation과 tunnel identity가 맞아도 UID digest가 다르면 probe reply를 재사용하지 않습니다. 필수 verification은 최초 결정에 2초, 이전 tunnel에서 진단 hold 30초를 가지며 선택적 verification은 구조적으로 준비된 handover를 막지 않습니다. candidate secret은 ABORTED 뒤 500밀리초 안에 삭제합니다. client는 handover identifier마다 terminal outcome을 정확히 하나 방출합니다. rollback은 probe를 끌 수 있지만 route 소유권이 실험이 아닌 안전 수정이므로 receipt validation을 우회할 수 없습니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "I own qualification and rollout evidence. Entry requires 20,000 lab handovers and 2,000 physical-device handovers across IPv6-only, dual-stack, NAT64 prefix rotation, packet loss, interface reuse, UID-range expansion, and UID-range contraction. We require zero unprotected work-profile packets, zero stale route deletion, zero selected-family gap after publication, and zero duplicate terminal outcomes. General tenants must switch within 350 milliseconds at the 99th percentile when probes are healthy. Regulated tenants must either verify within two seconds or remain on the old path before a clean abort. A run without packet captures, receipt hashes, or UID digests fails qualification. The signed matrix is due Thursday at 16:00 Korea Standard Time.",
+          "ko": "qualification과 rollout 증거는 제가 맡습니다. 진입 조건은 IPv6-only, dual-stack, NAT64 prefix 교체, packet loss, interface 재사용, UID 범위 확대·축소를 조합한 lab handover 20,000회와 물리 단말 handover 2,000회입니다. 보호되지 않은 업무 프로필 packet 0건, stale route 삭제 0건, 게시 뒤 선택 family gap 0건, 중복 terminal outcome 0건을 요구합니다. probe가 정상일 때 일반 tenant는 99백분위 350밀리초 안에 전환해야 합니다. 규제 tenant는 2초 안에 verify하거나 clean abort 전까지 이전 path에 남아야 합니다. packet capture, receipt hash, UID digest 누락은 실패로 계산합니다. 서명된 matrix는 목요일 16:00 한국 표준시까지 게시합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Follow Up Review and Closure",
+      "title_ko": "후속 회의 및 종료 기준",
+      "turns": [
+        {
+          "speaker": "Mina Park",
+          "en": "The formal go-or-hold review is Friday, December 11, 2026 at 14:30 Korea Standard Time. Mina, Ethan, Priya, and Lucas are required attendees. Review material must link the exact framework, kernel, and client commits; the policy table; randomized-ordering results; physical-device captures; rollback controls; and every failed handover. We will approve a five-percent managed-fleet rollout, hold for another evidence cycle, or reject the maintenance integration. We will inspect every policy escape, every abort beyond 30 seconds, and the twenty slowest successful handovers individually. Percentiles do not excuse a leaked packet. I will publish the decision, owners, residual risks, and next checkpoint by 16:30 that day.",
+          "ko": "공식 go-or-hold 검토는 2026년 12월 11일 금요일 14:30 한국 표준시입니다. 네 담당자가 모두 참석합니다. 자료에는 정확한 framework·kernel·client commit, policy table, 무작위 순서 결과, 물리 단말 capture, rollback control, 모든 실패 handover가 연결돼야 합니다. 관리형 fleet 5% rollout 승인, 추가 증거 cycle까지 보류, maintenance 통합 거부 중 하나를 선택합니다. 모든 policy escape, 30초를 넘긴 모든 abort, 가장 느린 성공 handover 20개를 개별 검토합니다. percentile이 leaked packet을 용서하지 않습니다. 그날 16:30까지 결정, 담당자, 잔여 위험, 다음 checkpoint를 게시합니다."
+        },
+        {
+          "speaker": "Ethan Cole",
+          "en": "For durable closure, route deletion throughout connectivity must move from destination matching to receipt-backed ownership. I will audit VPN, tethering, captive portal, and private-DNS cleanup by December 18. This incident closes only after two consecutive maintenance builds complete 200,000 randomized route transitions with no cross-generation deletion. The lease receipt remains an internal kernel contract; applications cannot manufacture or persist it. We will add a presubmit that replays a receipt after interface-index reuse and proves the helper returns ESTALE without modifying another network. Any future change to route identity must update the permutation model before code review can merge. That turns this fix into a reusable ownership rule.",
+          "ko": "지속 가능한 종료를 위해 connectivity 전반의 route 삭제를 destination 일치에서 receipt 기반 소유권으로 전환해야 합니다. 12월 18일까지 VPN, tethering, captive portal, private-DNS cleanup을 감사합니다. 연속 두 maintenance build가 무작위 route transition 200,000회에서 cross-generation 삭제 0건을 달성해야 사건을 종료합니다. lease receipt는 내부 kernel contract로 남고 app은 만들거나 보존할 수 없습니다. interface index 재사용 뒤 receipt를 재생해 다른 network를 바꾸지 않고 ESTALE을 반환하는 presubmit을 추가합니다. 미래 route identity 변경은 code review merge 전에 permutation model을 갱신해야 합니다. 이 수정을 재사용 가능한 소유권 규칙으로 만듭니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "The client has separate closure criteria. We will run 50,000 probe exchanges against blocked, delayed, duplicated, and reordered replies, with zero cross-digest acceptance and exactly one terminal outcome per handover. Tenant policy changes during PREPARED must restart evaluation under a new handover identifier; they cannot mutate the required confidence in place. We will retain the reason-coded outcomes after exact probe addresses are removed from production telemetry. Support tools may show STRUCTURALLY_READY versus VERIFIED but may not offer a button that weakens policy. I will document how administrators distinguish remote reachability failure from local construction failure without asking users to disable the VPN or expose corporate traffic.",
+          "ko": "client에는 별도 종료 기준이 있습니다. 차단·지연·중복·재정렬 reply에 대해 probe exchange 50,000회를 실행해 cross-digest 수락 0건과 handover별 terminal outcome 정확히 1개를 요구합니다. PREPARED 중 tenant policy가 바뀌면 새 handover identifier 아래 평가를 다시 시작해야 하며 필요한 confidence를 제자리에서 변경할 수 없습니다. production telemetry에서 정확한 probe address를 제거한 뒤에도 reason-coded outcome은 유지합니다. support tool은 STRUCTURALLY_READY와 VERIFIED를 보여 줄 수 있지만 policy를 약화하는 button은 제공하지 않습니다. 사용자가 VPN을 끄거나 사내 traffic을 노출하지 않고도 관리자가 remote reachability 실패와 local construction 실패를 구분하는 방법을 문서화합니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "The decision rehearsal is Friday, December 11 at 10:30 Korea Standard Time. Mina will rotate a work-profile UID range during policy refresh, Ethan will reuse an interface index and submit one stale receipt, Priya will block the IPv4 probe for one general tenant and one regulated tenant, and I will show protected and unprotected packet paths side by side. The rehearsal passes only if stale cleanup changes nothing, the general tenant stays online at structural readiness, the regulated tenant remains on the old tunnel, and both produce the correct reason. I will also select 60 unannounced runs and reconcile every digest from raw traces. The demonstration build must be identical to the signed qualification candidate, and any substitution after evidence collection invalidates the matrix. Reviewers will verify artifact digests before the first injection. Any unexplained mismatch removes the afternoon approval option.",
+          "ko": "결정 rehearsal은 12월 11일 금요일 10:30 한국 표준시입니다. Mina는 policy refresh 중 업무 프로필 UID 범위를 교체하고 Ethan은 interface index를 재사용해 stale receipt 하나를 제출하며 Priya는 일반 tenant와 규제 tenant 각각에서 IPv4 probe를 차단하고 저는 보호·비보호 packet path를 나란히 보여 줍니다. stale cleanup이 아무것도 바꾸지 않고 일반 tenant가 structural readiness로 온라인을 유지하며 규제 tenant가 이전 tunnel에 남고 둘 다 올바른 reason을 만들 때만 통과합니다. 예고하지 않은 run 60개를 골라 raw trace에서 모든 digest를 대조합니다. 시연 build는 서명된 qualification candidate와 동일해야 하며 증거 수집 후 대체하면 matrix가 무효가 됩니다. reviewer는 첫 주입 전에 artifact digest를 확인합니다. 설명할 수 없는 불일치가 있으면 오후 승인 선택지를 제거합니다."
+        },
+        {
+          "speaker": "Mina Park",
+          "en": "One final control applies: the signed artifact digest list will be attached to the agenda and checked before any fault injection begins.",
+          "ko": "마지막 통제를 적용합니다. 서명된 artifact digest 목록을 안건에 첨부하고 fault injection을 시작하기 전에 확인합니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "an evidence-backed disposition",
+      "meaning_ko": "증거에 기반한 결론",
+      "usage_ko": "회의 결과가 데이터로 뒷받침되어야 할 때",
+      "example": "We need an evidence-backed disposition today.",
+      "practice": "The review needs an evidence-backed disposition before release."
+    },
+    {
+      "phrase": "does not prove which VPN generation",
+      "meaning_ko": "어느 VPN 세대인지 증명하지 않는다",
+      "usage_ko": "식별 근거가 불충분할 때",
+      "example": "It does not prove which VPN generation installed it.",
+      "practice": "The table number does not prove which VPN generation owns the rule."
+    },
+    {
+      "phrase": "That assumption is not written in the interface contract",
+      "meaning_ko": "그 가정은 인터페이스 계약에 없다",
+      "usage_ko": "암묵적 전제를 지적할 때",
+      "example": "That assumption is not written in the interface contract.",
+      "practice": "That timing assumption is not written in the interface contract."
+    },
+    {
+      "phrase": "support two boundaries",
+      "meaning_ko": "두 경계를 뒷받침한다",
+      "usage_ko": "복합 원인을 분리할 때",
+      "example": "Those results support two boundaries: route ownership is ambiguous, and readiness is premature.",
+      "practice": "The traces support two boundaries in the handover."
+    },
+    {
+      "phrase": "A timer is not proof of readiness",
+      "meaning_ko": "타이머는 준비 완료의 증거가 아니다",
+      "usage_ko": "시간 경과와 상태 증명을 구분할 때",
+      "example": "A timer is not proof of readiness, and periodic repair is not an acceptable recovery path.",
+      "practice": "A retry timer is not proof of readiness."
+    },
+    {
+      "phrase": "must present the same receipt",
+      "meaning_ko": "같은 영수증을 제시해야 한다",
+      "usage_ko": "소유권이 일치해야 하는 삭제를 설명할 때",
+      "example": "Cleanup must present the same receipt; otherwise it receives ESTALE and removes nothing.",
+      "practice": "The rollback must present the same receipt."
+    },
+    {
+      "phrase": "cannot satisfy the witness",
+      "meaning_ko": "증거 조건을 충족할 수 없다",
+      "usage_ko": "오래된 결과를 배제할 때",
+      "example": "A reply from the old tunnel cannot satisfy the witness.",
+      "practice": "A cached response cannot satisfy the witness."
+    },
+    {
+      "phrase": "Missing evidence counts as a failed handover",
+      "meaning_ko": "누락 증거를 실패로 센다",
+      "usage_ko": "불완전한 실행을 제외하지 않을 때",
+      "example": "Missing evidence counts as a failed handover rather than an excluded sample.",
+      "practice": "Missing evidence counts as a failed handover in this gate."
+    },
+    {
+      "phrase": "I disagree with making",
+      "meaning_ko": "~을 만드는 데 반대한다",
+      "usage_ko": "설계 방향에 명확히 이견을 낼 때",
+      "example": "I disagree with making an active network probe the only readiness signal.",
+      "practice": "I disagree with making retries the primary recovery path."
+    },
+    {
+      "phrase": "separate the safety predicate from reachability confidence",
+      "meaning_ko": "안전 조건과 도달 신뢰도를 분리하다",
+      "usage_ko": "서로 다른 판단 축을 나눌 때",
+      "example": "Can we separate the safety predicate from reachability confidence instead of reducing both to one boolean?",
+      "practice": "We should separate the safety predicate from reachability confidence."
+    },
+    {
+      "phrase": "The data favors that model",
+      "meaning_ko": "데이터가 그 모델을 지지한다",
+      "usage_ko": "실험 결과로 대안을 선택할 때",
+      "example": "The data favors that model.",
+      "practice": "The latest qualification data favors that model."
+    },
+    {
+      "phrase": "Aggregate success cannot cover a single policy escape",
+      "meaning_ko": "전체 성공이 단일 정책 이탈을 가릴 수 없다",
+      "usage_ko": "평균으로 치명적 예외를 숨기지 않을 때",
+      "example": "Aggregate success cannot cover a single policy escape; each handover must reconcile selected UID digest, receipt digest, and probe digest.",
+      "practice": "Aggregate success cannot cover a single policy escape in production."
+    },
+    {
+      "phrase": "Decision recorded",
+      "meaning_ko": "결정을 기록함",
+      "usage_ko": "회의 결정을 확정할 때",
+      "example": "Decision recorded.",
+      "practice": "Decision recorded: validation remains mandatory."
+    },
+    {
+      "phrase": "cannot bypass receipt validation",
+      "meaning_ko": "receipt 검증을 우회할 수 없다",
+      "usage_ko": "롤백의 안전 경계를 정할 때",
+      "example": "My rollback disables probes but cannot bypass receipt validation, because route ownership is the safety fix rather than an experiment.",
+      "practice": "The debug switch cannot bypass receipt validation."
+    },
+    {
+      "phrase": "Percentiles do not excuse a leaked packet",
+      "meaning_ko": "백분위 수치가 누출 packet을 정당화하지 않는다",
+      "usage_ko": "통계가 안전 위반을 덮지 못하게 할 때",
+      "example": "Percentiles do not excuse a leaked packet.",
+      "practice": "Good percentiles do not excuse a leaked packet."
+    }
+  ]
+}
