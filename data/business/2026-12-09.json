@@ -1,0 +1,265 @@
+{
+  "date": "2026-12-09",
+  "category": "business",
+  "topic": "sw-launch",
+  "subject": "Gating Launch after Modem Memory Overlaps Crash Dump Reservations",
+  "title_ko": "모뎀 메모리와 크래시 덤프 예약 영역 중첩에 따른 출시 게이트",
+  "summary_ko": "12GB Android 단말의 SKU별 device-tree overlay와 모뎀 firmware 요구 크기가 어긋나 shared memory가 crash-dump 영역과 겹치는 문제를 다루는 가상의 출시 직전 회의입니다. 팀들은 signed canonical memory manifest, 고정 conflict policy, 격리된 repair 상태, artifact digest 및 정량 출시 gate를 결정합니다. 모든 인물·조직·단말·SKU·memory map·address·firmware·bootloader·modem·build·trace·dump·결함·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Jisoo Han",
+      "team": "Boot Firmware"
+    },
+    {
+      "name": "Marco Silva",
+      "team": "Kernel Memory and BSP"
+    },
+    {
+      "name": "Nadia Brooks",
+      "team": "Modem Integration"
+    },
+    {
+      "name": "Thomas Reed",
+      "team": "System Validation"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Launch Risk Boundary",
+      "title_ko": "참석 확인 및 출시 위험 경계",
+      "turns": [
+        {
+          "speaker": "Jisoo Han",
+          "en": "Good morning. Boot Firmware, Kernel Memory and BSP, Modem Integration, and System Validation are represented. We are seven days from the factory software freeze for the 12-gigabyte model. Overnight stress produced six modem crashes that could not be decoded because the crash-dump header itself was overwritten. Four devices then rebooted into a second crash before radio service recovered. The 8-gigabyte model completed the same workload. I own bootloader memory reservations and device-tree overlays. Marco owns Linux reserved-memory validation, Nadia owns modem loading and dump collection, and Thomas owns reproduction and launch evidence. Today we must decide whether this is a diagnostic artifact or a shipment blocker.",
+          "ko": "좋은 아침입니다. Boot Firmware, Kernel Memory and BSP, Modem Integration, System Validation 팀이 참석했습니다. 12GB 모델의 factory software freeze까지 7일 남았습니다. 야간 stress에서 modem crash 6건이 발생했지만 crash-dump header 자체가 덮여 decode할 수 없었습니다. 단말 4대는 radio service가 복구되기 전에 두 번째 crash로 재부팅했습니다. 8GB 모델은 같은 workload를 완료했습니다. 저는 bootloader memory reservation과 device-tree overlay를 담당합니다. Marco는 Linux reserved-memory 검증, Nadia는 modem loading과 dump 수집, Thomas는 재현과 출시 증거를 맡습니다. 오늘 이것이 진단 artifact인지 shipment blocker인지 결정해야 합니다."
+        },
+        {
+          "speaker": "Marco Silva",
+          "en": "Kernel Memory and BSP are present. The 12-gigabyte boot log shows the modem shared-memory region ending at physical address 0xB8400000, while the crash-dump scratch region begins at 0xB8200000. That creates a two-megabyte overlap. Linux notices neither conflict because the modem region arrives through a late SKU overlay after the base reserved-memory nodes have already been normalized. The allocator excludes both ranges independently and therefore sees only reserved pages, not contradictory ownership. My early hypothesis was a display heap expansion, but the final flattened tree disproves it. The overlap exists before Linux starts, and the corruption begins when the modem writes its last receive ring.",
+          "ko": "Kernel Memory and BSP 팀이 참석했습니다. 12GB boot log에서 modem shared-memory region은 physical address 0xB8400000에서 끝나고 crash-dump scratch region은 0xB8200000에서 시작합니다. 2MB가 겹칩니다. modem region이 base reserved-memory node 정규화 뒤 늦은 SKU overlay로 들어오므로 Linux는 충돌을 알아채지 못합니다. allocator는 두 범위를 독립적으로 제외해 모순된 소유권이 아니라 reserved page만 봅니다. 제 초기 가설은 display heap 확장이었지만 최종 flattened tree가 이를 반증했습니다. overlap은 Linux 시작 전에 존재하고 corruption은 modem이 마지막 receive ring을 쓸 때 시작됩니다."
+        },
+        {
+          "speaker": "Nadia Brooks",
+          "en": "Modem Integration is present. The firmware image requests 34 megabytes of shared memory for the new carrier-aggregation trace buffer, two megabytes more than the previous branch. The signed allocation note was delivered on November 23, but our packaging job copied only the base address into the SKU overlay and retained the old length in a separate XML file. The bootloader then extended the region using the firmware header, while the crash-dump tool continued using the XML boundary. That explains why ordinary radio tests pass: the last two megabytes are touched only when high-band aggregation and verbose failure capture are active together. I accept that the requested size is legitimate, but not that firmware alone owns the mismatch.",
+          "ko": "Modem Integration 팀이 참석했습니다. firmware image는 새 carrier-aggregation trace buffer 때문에 이전 branch보다 2MB 큰 shared memory 34MB를 요청합니다. 서명된 allocation note는 11월 23일 전달됐지만 packaging job은 base address만 SKU overlay에 복사하고 별도 XML에는 이전 length를 유지했습니다. bootloader는 firmware header로 region을 확장했지만 crash-dump tool은 계속 XML boundary를 사용했습니다. 그래서 일반 radio test는 통과합니다. 마지막 2MB는 high-band aggregation과 verbose failure capture가 동시에 활성화될 때만 사용됩니다. 요청 크기가 타당한 것은 인정하지만 mismatch를 firmware만 소유한다는 주장에는 동의하지 않습니다."
+        },
+        {
+          "speaker": "Thomas Reed",
+          "en": "System Validation is present. We reproduced the corruption on 18 of 20 twelve-gigabyte devices by enabling three-component carrier aggregation, forcing a recoverable modem assertion, and retaining the full diagnostic level. With diagnostic capture disabled, the modem still writes the expanded shared range, but nothing reads the overwritten scratch header, so the test appears green. With a reduced trace buffer, the crash decodes correctly. On the 8-gigabyte SKU, a different overlay places the scratch region 16 megabytes higher, so there is no overlap. These controls show that diagnostics expose the defect rather than cause it. A launch candidate that passes only when failure evidence is disabled does not meet our reliability gate.",
+          "ko": "System Validation 팀이 참석했습니다. 12GB 단말 20대 중 18대에서 3-component carrier aggregation을 활성화하고 복구 가능한 modem assertion을 강제하며 전체 diagnostic level을 유지해 corruption을 재현했습니다. diagnostic capture를 끄면 modem은 여전히 확장된 shared range에 쓰지만 덮인 scratch header를 읽지 않아 test가 정상처럼 보입니다. trace buffer를 줄이면 crash가 올바르게 decode됩니다. 8GB SKU는 다른 overlay가 scratch region을 16MB 더 높게 배치해 overlap이 없습니다. 이 대조군은 diagnostics가 결함의 원인이 아니라 노출 수단임을 보여 줍니다. failure evidence를 끌 때만 통과하는 launch candidate는 reliability gate를 충족하지 못합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Agenda and Memory Ownership Contract",
+      "title_ko": "안건 및 메모리 소유권 계약",
+      "turns": [
+        {
+          "speaker": "Jisoo Han",
+          "en": "The agenda has three decisions. First, which artifact is authoritative for every physical reservation: firmware header, device tree, packaging XML, or a new generated manifest. Second, where we reject overlap before any subsystem writes memory. Third, how we preserve a useful crash dump when the memory map itself is invalid. We will not solve this by shrinking diagnostics or moving one address manually in a single SKU file. That would hide the process defect and leave future firmware growth unbounded. I need a contract that covers cold boot, warm reset, slot rollback, factory images, and service reflash. Each team should state what it can prove independently and what must be signed together.",
+          "ko": "안건에는 세 가지 결정이 있습니다. 첫째, firmware header, device tree, packaging XML, 새 generated manifest 중 어떤 artifact가 모든 physical reservation의 권위 원본인지 정합니다. 둘째, subsystem이 memory에 쓰기 전에 overlap을 어디서 거부할지 정합니다. 셋째, memory map 자체가 invalid일 때 유용한 crash dump를 어떻게 보존할지 정합니다. diagnostics를 줄이거나 단일 SKU 파일에서 주소 하나를 수동 이동하는 방식은 쓰지 않겠습니다. process 결함을 숨기고 미래 firmware 성장을 제한하지 못합니다. cold boot, warm reset, slot rollback, factory image, service reflash를 포괄하는 contract가 필요합니다. 각 팀은 독립적으로 증명할 수 있는 것과 함께 서명해야 하는 것을 말해 주세요."
+        },
+        {
+          "speaker": "Marco Silva",
+          "en": "I propose a canonical physical-memory manifest generated before signing. Every reservation contains an owner UUID, start, length, alignment, access masters, cache attribute, lifetime, and reclaim policy. The build creates device-tree nodes, bootloader tables, modem packaging metadata, and dump-tool configuration from that one manifest. A verifier sorts all intervals and rejects any intersection unless both entries explicitly reference the same share group. Merely having the same label is insufficient. The manifest digest is embedded in the boot image and exposed to Linux through a read-only handoff record. Linux recomputes the flattened-tree digest and compares the normalized intervals before bringing secondary processors online. A mismatch becomes a boot qualification failure, not a warning.",
+          "ko": "서명 전에 생성하는 canonical physical-memory manifest를 제안합니다. 모든 reservation은 owner UUID, start, length, alignment, access master, cache attribute, lifetime, reclaim policy를 가집니다. build는 하나의 manifest에서 device-tree node, bootloader table, modem packaging metadata, dump-tool configuration을 생성합니다. verifier는 모든 interval을 정렬하고 두 entry가 같은 share group을 명시적으로 참조하지 않으면 교차를 거부합니다. label이 같다는 것만으로는 부족합니다. manifest digest를 boot image에 넣고 read-only handoff record로 Linux에 노출합니다. Linux는 secondary processor를 online하기 전에 flattened-tree digest를 다시 계산해 정규화된 interval과 비교합니다. mismatch는 warning이 아니라 boot qualification failure가 됩니다."
+        },
+        {
+          "speaker": "Nadia Brooks",
+          "en": "The modem loader can add a second proof. Before releasing the modem reset, it reads the firmware's requested segments and checks that each segment fits inside the signed owner interval. The loader must not silently extend a reservation from the firmware header as it does today. If the image needs more memory, packaging fails and a new manifest must be reviewed. For rollback, the manifest belongs to the slot, while a small compatibility table in boot firmware confirms that the hardware SKU can host either slot's map. The dump decoder will record both the slot manifest digest and the live handoff digest. If they differ, it labels the dump MAP_UNTRUSTED instead of interpreting corrupted offsets as valid structures.",
+          "ko": "modem loader는 두 번째 proof를 추가할 수 있습니다. modem reset을 해제하기 전에 firmware가 요청한 segment를 읽고 각 segment가 서명된 owner interval 안에 들어가는지 확인합니다. loader는 지금처럼 firmware header로 reservation을 몰래 확장하면 안 됩니다. image에 더 큰 memory가 필요하면 packaging이 실패하고 새 manifest를 review해야 합니다. rollback에서는 manifest가 slot에 속하고 boot firmware의 작은 compatibility table이 hardware SKU가 두 slot map을 모두 수용하는지 확인합니다. dump decoder는 slot manifest digest와 live handoff digest를 모두 기록합니다. 서로 다르면 손상된 offset을 valid structure로 해석하지 않고 dump에 MAP_UNTRUSTED를 표시합니다."
+        },
+        {
+          "speaker": "Thomas Reed",
+          "en": "Validation needs evidence before and after mutation. At build time, we will archive the sorted interval table and verifier result for every SKU, RAM size, slot, and diagnostic level. At runtime, a hardware watchpoint in engineering builds will guard the first and last page of each reservation during fault injection. Our oracle compares actual bus-master writes with the manifest's allowed masters. The map passes only if every write belongs to the declared owner or share group and all four digests—manifest, boot table, flattened tree, and dump configuration—match. We will inject stale XML, a larger firmware segment, an overlay with shifted base, alignment truncation, and slot rollback. Missing digest evidence counts as a failed configuration.",
+          "ko": "Validation은 mutation 전후의 증거가 필요합니다. build 시 모든 SKU, RAM size, slot, diagnostic level의 정렬 interval table과 verifier 결과를 보관합니다. runtime에는 engineering build의 hardware watchpoint가 fault injection 중 각 reservation의 첫 page와 마지막 page를 보호합니다. oracle은 실제 bus-master write를 manifest의 allowed master와 비교합니다. 모든 write가 선언된 owner 또는 share group에 속하고 manifest, boot table, flattened tree, dump configuration 네 digest가 일치해야 map이 통과합니다. stale XML, 더 큰 firmware segment, base가 이동한 overlay, alignment truncation, slot rollback을 주입합니다. digest 증거 누락은 실패한 configuration으로 계산합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Technical Disagreement and Counterevidence",
+      "title_ko": "기술 이견 및 반증",
+      "turns": [
+        {
+          "speaker": "Jisoo Han",
+          "en": "I disagree with making every runtime digest mismatch a hard boot stop. Service centers may reflash a compatible modem image without replacing the full boot slot, and a strict stop could turn a recoverable radio repair into a device that cannot reach the service menu. My preference is to prevent modem start, preserve Android boot, and expose a reason-coded repair state. The user would have no cellular service, but data recovery and corrected flashing would remain possible. A full-device stop should be reserved for overlap with secure or kernel executable memory. Can the manifest classify the consequence without allowing a team to downgrade its own conflict?",
+          "ko": "모든 runtime digest mismatch를 hard boot stop으로 만드는 데 반대합니다. service center는 전체 boot slot을 교체하지 않고 compatible modem image를 reflash할 수 있으며 strict stop은 복구 가능한 radio repair를 service menu에도 진입하지 못하는 단말로 만들 수 있습니다. modem start를 막고 Android boot는 유지하며 reason-coded repair state를 노출하고 싶습니다. 사용자는 cellular service를 쓸 수 없지만 data recovery와 수정 flashing은 가능합니다. full-device stop은 secure memory나 kernel executable memory와의 overlap에만 써야 합니다. 팀이 자체 conflict 등급을 낮추지 못하게 하면서 manifest가 consequence를 분류할 수 있을까요?"
+        },
+        {
+          "speaker": "Marco Silva",
+          "en": "A fixed policy matrix can do that. Conflict severity derives from the two owner classes, not from a free-form field. Any overlap involving secure world, kernel text, page tables, or persistent encryption metadata is FATAL and stops boot. A conflict between an offline auxiliary processor and diagnostic scratch is CONTAINED: Linux boots, the processor remains held in reset, and the repair service receives both owner UUIDs. Conflicts involving reclaimable multimedia heaps are REJECTED before allocation but do not block unrelated processors. The matrix is versioned in boot firmware and covered by the platform signature. Product teams may request a new owner class, but they cannot change the outcome for an existing pair inside a SKU overlay.",
+          "ko": "고정 policy matrix로 가능합니다. conflict severity는 free-form field가 아니라 두 owner class에서 결정됩니다. secure world, kernel text, page table, persistent encryption metadata가 포함된 overlap은 FATAL로 boot를 중단합니다. offline auxiliary processor와 diagnostic scratch의 conflict는 CONTAINED입니다. Linux는 boot하지만 processor는 reset 상태로 유지되고 repair service는 두 owner UUID를 받습니다. reclaimable multimedia heap conflict는 allocation 전에 REJECTED되지만 무관한 processor는 막지 않습니다. matrix는 boot firmware에서 versioning되고 platform signature로 보호됩니다. product team은 새 owner class를 요청할 수 있지만 SKU overlay 안에서 기존 pair의 결과를 바꿀 수 없습니다."
+        },
+        {
+          "speaker": "Nadia Brooks",
+          "en": "I support containment, but I challenge the assumption that Android can always boot safely after a modem reservation conflict. On this platform, the secure monitor copies a small modem authentication result into shared memory before Linux, and the framework radio service expects that record even when the modem stays reset. If the region is untrusted, parsing the record could reproduce the corruption through a different path. We need a minimal trusted status page outside all dynamic reservations. Boot firmware writes only the manifest digest, conflict code, and processor state there. Android must not map the disputed region in contained mode. The radio service reads the status page and enters repair-only behavior without touching modem metadata.",
+          "ko": "containment는 지지하지만 modem reservation conflict 뒤 Android가 항상 안전하게 boot할 수 있다는 가정에는 이견이 있습니다. 이 platform에서 secure monitor는 Linux 전에 작은 modem authentication result를 shared memory에 복사하고 framework radio service는 modem이 reset 상태여도 그 record를 기대합니다. region을 신뢰할 수 없다면 record parsing이 다른 경로로 corruption을 재현할 수 있습니다. 모든 dynamic reservation 밖에 최소 trusted status page가 필요합니다. boot firmware는 그곳에 manifest digest, conflict code, processor state만 씁니다. contained mode에서 Android는 disputed region을 map하면 안 됩니다. radio service는 status page를 읽고 modem metadata에 닿지 않은 채 repair-only behavior로 들어갑니다."
+        },
+        {
+          "speaker": "Thomas Reed",
+          "en": "The counterevidence supports Nadia. In our containment prototype, holding modem reset prevented DMA, but the radio service still mapped the old control page and read 64 bytes from the overlapping range. Three of 500 boots crashed in a parser that assumed the authentication record length was valid. After moving conflict status to an isolated four-kilobyte page and denying the disputed mapping, all 10,000 boots reached repair mode with no reads from the region. We also cut power during status-page writes. A two-copy record with sequence, inverse sequence, payload, and CRC recovered correctly in every case. Containment is safe only when it removes both writers and readers from disputed memory.",
+          "ko": "반증은 Nadia를 지지합니다. containment prototype에서 modem reset을 유지해 DMA는 막았지만 radio service가 이전 control page를 map하고 overlapping range에서 64byte를 읽었습니다. 500회 boot 중 3회에서 authentication record length가 valid하다고 가정한 parser가 crash했습니다. conflict status를 격리된 4KB page로 옮기고 disputed mapping을 거부하자 10,000회 모두 region read 없이 repair mode에 도달했습니다. status-page write 중 전원도 차단했습니다. sequence, inverse sequence, payload, CRC가 있는 2-copy record가 모든 사례에서 올바르게 복구됐습니다. containment는 writer와 reader를 모두 disputed memory에서 제거할 때만 안전합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decision Owners and Launch Gates",
+      "title_ko": "결정, 담당자 및 출시 게이트",
+      "turns": [
+        {
+          "speaker": "Jisoo Han",
+          "en": "Decision recorded. We will generate all reservation artifacts from one signed canonical manifest and apply the fixed conflict-policy matrix before any auxiliary processor is released. I own the manifest schema, boot verifier, isolated status page, and SKU compatibility table. My implementation is due Thursday, December 10 at 14:00 Korea Standard Time, with security review complete by 18:00. For this launch, the crash-dump scratch region moves upward by four megabytes through the generated map; no handwritten overlay change is permitted. A FATAL conflict stops boot. A CONTAINED modem conflict boots Android in repair-only mode while denying every mapping and keeping modem reset asserted.",
+          "ko": "결정을 기록합니다. 하나의 signed canonical manifest에서 모든 reservation artifact를 생성하고 auxiliary processor를 해제하기 전에 고정 conflict-policy matrix를 적용합니다. manifest schema, boot verifier, isolated status page, SKU compatibility table은 제가 맡습니다. 구현은 12월 10일 목요일 14:00 한국 표준시까지, security review는 18:00까지 완료합니다. 이번 launch에서는 generated map을 통해 crash-dump scratch region을 4MB 위로 이동하며 handwritten overlay 변경은 허용하지 않습니다. FATAL conflict는 boot를 중단합니다. CONTAINED modem conflict는 모든 mapping을 거부하고 modem reset을 유지한 채 Android를 repair-only mode로 boot합니다."
+        },
+        {
+          "speaker": "Marco Silva",
+          "en": "I own the build generator, interval verifier, Linux handoff comparison, and mapping denial. My patch and tests are due Thursday at 16:00 Korea Standard Time. Build acceptance requires every supported SKU and slot pair to produce identical normalized interval digests across device tree, boot table, packaging metadata, and dump configuration. The verifier must reject a one-byte intersection, integer overflow, zero length, misalignment, duplicate owner UUID, and unauthorized share group. Linux must complete digest comparison within 12 milliseconds and allocate no page from an unverified interval. The rollback switch can disable runtime watchpoints, but it cannot disable build verification or the processor-release gate.",
+          "ko": "build generator, interval verifier, Linux handoff comparison, mapping denial은 제가 맡습니다. patch와 test는 목요일 16:00 한국 표준시까지입니다. build 인수에는 지원되는 모든 SKU와 slot pair에서 device tree, boot table, packaging metadata, dump configuration의 normalized interval digest가 동일해야 합니다. verifier는 1byte intersection, integer overflow, zero length, misalignment, duplicate owner UUID, unauthorized share group을 거부해야 합니다. Linux는 12밀리초 안에 digest 비교를 끝내고 verified되지 않은 interval에서 page를 할당하면 안 됩니다. rollback switch는 runtime watchpoint를 끌 수 있지만 build verification이나 processor-release gate를 끌 수 없습니다."
+        },
+        {
+          "speaker": "Nadia Brooks",
+          "en": "I own loader segment checks, removal of implicit reservation growth, repair-only radio behavior, and dump labeling. The modem package is due Friday, December 11 at 09:00 Korea Standard Time. Every firmware segment must fit its manifest owner interval with at least 64 kilobytes of declared guard space. A mismatch holds modem reset and emits MODEM_MAP_REJECTED through the trusted status page. In contained mode, the radio service may display repair guidance and accept a signed service package, but it cannot map modem control memory or attempt recovery. MAP_UNTRUSTED dumps preserve raw bytes and digests without decoding structures. The old XML becomes generated output and any manual edit fails reproducibility verification.",
+          "ko": "loader segment check, implicit reservation growth 제거, repair-only radio behavior, dump labeling은 제가 맡습니다. modem package는 12월 11일 금요일 09:00 한국 표준시까지입니다. 모든 firmware segment는 최소 64KB의 선언된 guard space를 두고 manifest owner interval 안에 들어가야 합니다. mismatch는 modem reset을 유지하고 trusted status page를 통해 MODEM_MAP_REJECTED를 방출합니다. contained mode에서 radio service는 repair guidance를 표시하고 signed service package를 받을 수 있지만 modem control memory를 map하거나 recovery를 시도할 수 없습니다. MAP_UNTRUSTED dump는 structure를 decode하지 않고 raw byte와 digest를 보존합니다. 이전 XML은 generated output이 되며 수동 편집은 reproducibility verification에 실패합니다."
+        },
+        {
+          "speaker": "Thomas Reed",
+          "en": "I own qualification. Entry requires 8,000 generated-map combinations across RAM sizes, slots, diagnostic levels, and service packages, plus 3,000 physical boots with injected conflicts. We require zero undetected overlaps, zero access to disputed memory in contained mode, zero false FATAL decisions, and zero decoded structures from an untrusted dump. Normal boots must add less than 15 milliseconds at the 99th percentile. Repair mode must appear within 28 seconds and retain user data. We will also run 400 forced modem crashes at maximum trace volume and require every dump header and payload checksum to decode. Missing bus traces or any of the four artifact digests count as failed runs.",
+          "ko": "qualification은 제가 맡습니다. 진입 조건은 RAM size, slot, diagnostic level, service package를 조합한 generated-map 8,000개와 conflict를 주입한 physical boot 3,000회입니다. 검출되지 않은 overlap 0건, contained mode의 disputed memory 접근 0건, false FATAL decision 0건, untrusted dump의 structure decode 0건을 요구합니다. 정상 boot의 추가 시간은 99백분위 15밀리초 미만이어야 합니다. repair mode는 28초 안에 나타나고 user data를 유지해야 합니다. 최대 trace volume에서 forced modem crash 400회도 실행해 모든 dump header와 payload checksum이 decode돼야 합니다. bus trace나 네 artifact digest 누락은 실패로 계산합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Follow Up Review and Closure Criteria",
+      "title_ko": "후속 검토 및 종료 기준",
+      "turns": [
+        {
+          "speaker": "Jisoo Han",
+          "en": "The formal launch review is Saturday, December 12, 2026 at 11:00 Korea Standard Time. Jisoo, Marco, Nadia, and Thomas are required attendees. The packet must link the signed manifest, policy-matrix version, exact boot and kernel commits, modem package digest, generated artifacts for every SKU, fault-injection results, and rollback controls. We will approve the factory image, hold the 12-gigabyte model while releasing unaffected models, or reject the full launch branch. We will inspect every contained boot, every digest mismatch, and the twenty largest verification times individually. A clean average cannot erase one unowned byte. I will publish the decision and residual risks by 13:00.",
+          "ko": "공식 launch review는 2026년 12월 12일 토요일 11:00 한국 표준시입니다. Jisoo, Marco, Nadia, Thomas가 필수 참석자입니다. 자료에는 signed manifest, policy-matrix version, 정확한 boot·kernel commit, modem package digest, 모든 SKU의 generated artifact, fault-injection 결과, rollback control이 연결돼야 합니다. factory image 승인, 영향받지 않은 모델은 release하면서 12GB 모델 보류, 전체 launch branch 거부 중 하나를 선택합니다. 모든 contained boot, 모든 digest mismatch, verification 시간이 가장 큰 20개를 개별 검토합니다. 깨끗한 평균이 소유자 없는 1byte를 지울 수 없습니다. 13:00까지 결정과 잔여 위험을 게시합니다."
+        },
+        {
+          "speaker": "Marco Silva",
+          "en": "For durable closure, the same manifest generator must cover every fixed physical reservation, not only modem memory. I will migrate camera secure heaps, DSP queues, video firmware, sensor hub, and crash capture by January 15. Closure requires two consecutive monthly BSP releases in which all production artifacts are generated and 100,000 interval permutations produce no ambiguous share group. We will keep the Linux comparison permanently because boot overlays can still be selected incorrectly even when build artifacts are valid. A presubmit will replay the largest historical reservation for each owner class against the smallest supported RAM map. Any new owner UUID needs architecture review and a documented access-master list before allocation.",
+          "ko": "지속 가능한 종료를 위해 같은 manifest generator가 modem memory뿐 아니라 모든 fixed physical reservation을 다뤄야 합니다. 1월 15일까지 camera secure heap, DSP queue, video firmware, sensor hub, crash capture를 전환합니다. 연속 두 monthly BSP release에서 모든 production artifact가 generated되고 interval permutation 100,000회에서 ambiguous share group이 0건이어야 종료합니다. build artifact가 valid해도 boot overlay가 잘못 선택될 수 있으므로 Linux comparison은 영구 유지합니다. presubmit은 각 owner class의 가장 큰 historical reservation을 최소 지원 RAM map에 재생합니다. 새 owner UUID는 allocation 전에 architecture review와 문서화된 access-master list가 필요합니다."
+        },
+        {
+          "speaker": "Nadia Brooks",
+          "en": "The modem exit criteria are independent. Across 20,000 image loads, every requested segment must either fit the signed interval or stop before reset release, with no implicit growth. We will replay slot rollback, service reflash, a partially written package, and an image whose header length is internally consistent but larger than its manifest grant. Dump tools must distinguish TRUSTED, MAP_UNTRUSTED, and INCOMPLETE without guessing offsets. Production telemetry retains only owner classes, reason codes, and truncated digests; raw addresses stay in engineering evidence. I will retire the manually maintained XML after two service-tool versions can consume generated metadata, and I will document a rollback procedure that never reintroduces the XML as authority.",
+          "ko": "modem 종료 기준은 독립적입니다. image load 20,000회에서 요청된 모든 segment가 signed interval에 들어가거나 reset release 전에 중단돼야 하며 implicit growth는 0건이어야 합니다. slot rollback, service reflash, 일부만 기록된 package, header length는 내부적으로 일관되지만 manifest grant보다 큰 image를 재생합니다. dump tool은 offset을 추측하지 않고 TRUSTED, MAP_UNTRUSTED, INCOMPLETE를 구분해야 합니다. production telemetry는 owner class, reason code, truncated digest만 유지하고 raw address는 engineering evidence에 남깁니다. 두 service-tool version이 generated metadata를 소비할 수 있게 되면 수동 XML을 폐기하고 XML을 다시 권위 원본으로 만들지 않는 rollback 절차를 문서화합니다."
+        },
+        {
+          "speaker": "Thomas Reed",
+          "en": "The decision rehearsal is Saturday, December 12 at 08:30 Korea Standard Time. Jisoo will boot one valid map and one FATAL secure-memory overlap. Marco will inject a contained modem-to-dump conflict and prove Linux never maps the region. Nadia will load an oversized segment, then recover with a signed service package. I will compare bus writes, status-page records, artifact digests, and dump labels live. The rehearsal passes only if each path reaches its prescribed outcome without manual address editing. I will select 50 additional builds outside the demonstration and regenerate every artifact from the signed manifest. Any byte difference without a declared generator version change removes the 11:00 approval option.",
+          "ko": "결정 rehearsal은 12월 12일 토요일 08:30 한국 표준시입니다. Jisoo는 valid map 하나와 FATAL secure-memory overlap 하나를 boot합니다. Marco는 contained modem-to-dump conflict를 주입하고 Linux가 region을 절대 map하지 않음을 증명합니다. Nadia는 oversized segment를 load한 뒤 signed service package로 복구합니다. 저는 bus write, status-page record, artifact digest, dump label을 실시간 비교합니다. manual address 편집 없이 각 path가 정해진 outcome에 도달해야 통과합니다. 시연 밖 build 50개를 선택해 signed manifest에서 모든 artifact를 다시 생성합니다. 선언된 generator version 변경 없이 1byte라도 다르면 11:00 승인 선택지를 제거합니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "diagnostic artifact or a shipment blocker",
+      "meaning_ko": "진단 artifact인지 출하 차단 이슈인지",
+      "usage_ko": "출시 영향도를 결정할 때",
+      "example": "Today we must decide whether this is a diagnostic artifact or a shipment blocker.",
+      "practice": "The board must decide whether this is a diagnostic artifact or a shipment blocker."
+    },
+    {
+      "phrase": "disproves it",
+      "meaning_ko": "그것을 반증한다",
+      "usage_ko": "초기 가설을 데이터가 뒤집을 때",
+      "example": "My early hypothesis was a display heap expansion, but the final flattened tree disproves it.",
+      "practice": "The controlled replay disproves it."
+    },
+    {
+      "phrase": "not that firmware alone owns the mismatch",
+      "meaning_ko": "firmware만 mismatch를 소유하는 것은 아니다",
+      "usage_ko": "공동 원인에 책임 경계를 제시할 때",
+      "example": "I accept that the requested size is legitimate, but not that firmware alone owns the mismatch.",
+      "practice": "We agree on the request, but not that firmware alone owns the mismatch."
+    },
+    {
+      "phrase": "expose the defect rather than cause it",
+      "meaning_ko": "결함을 만들기보다 드러낸다",
+      "usage_ko": "진단 기능과 원인을 구분할 때",
+      "example": "These controls show that diagnostics expose the defect rather than cause it.",
+      "practice": "The stress test may expose the defect rather than cause it."
+    },
+    {
+      "phrase": "which artifact is authoritative",
+      "meaning_ko": "어떤 artifact가 권위 원본인지",
+      "usage_ko": "여러 설정 원본을 정리할 때",
+      "example": "First, which artifact is authoritative for every physical reservation: firmware header, device tree, packaging XML, or a new generated manifest.",
+      "practice": "We must agree which artifact is authoritative."
+    },
+    {
+      "phrase": "must not silently extend",
+      "meaning_ko": "몰래 확장하면 안 된다",
+      "usage_ko": "암묵적 동작을 금지할 때",
+      "example": "The loader must not silently extend a reservation from the firmware header as it does today.",
+      "practice": "The service must not silently extend the timeout."
+    },
+    {
+      "phrase": "Missing digest evidence counts as a failed configuration",
+      "meaning_ko": "digest 증거 누락은 실패 설정으로 센다",
+      "usage_ko": "불완전한 증거를 제외하지 않을 때",
+      "example": "Missing digest evidence counts as a failed configuration.",
+      "practice": "Missing ownership evidence counts as a failed configuration."
+    },
+    {
+      "phrase": "I disagree with making every",
+      "meaning_ko": "모든 항목을 ~로 만드는 데 반대한다",
+      "usage_ko": "과도한 정책에 이견을 낼 때",
+      "example": "I disagree with making every runtime digest mismatch a hard boot stop.",
+      "practice": "I disagree with making every warning a release blocker."
+    },
+    {
+      "phrase": "A fixed policy matrix can do that",
+      "meaning_ko": "고정 정책 matrix로 가능하다",
+      "usage_ko": "일관된 분류 방법을 제안할 때",
+      "example": "A fixed policy matrix can do that.",
+      "practice": "A fixed policy matrix can do that without local exceptions."
+    },
+    {
+      "phrase": "The counterevidence supports",
+      "meaning_ko": "반증이 ~을 지지한다",
+      "usage_ko": "반대 증거로 설계를 선택할 때",
+      "example": "The counterevidence supports Nadia.",
+      "practice": "The counterevidence supports the stricter boundary."
+    },
+    {
+      "phrase": "only when it removes both writers and readers",
+      "meaning_ko": "writer와 reader를 모두 제거할 때만",
+      "usage_ko": "격리의 완전 조건을 말할 때",
+      "example": "Containment is safe only when it removes both writers and readers from disputed memory.",
+      "practice": "Isolation works only when it removes both writers and readers."
+    },
+    {
+      "phrase": "Decision recorded",
+      "meaning_ko": "결정을 기록함",
+      "usage_ko": "합의를 공식 확정할 때",
+      "example": "Decision recorded.",
+      "practice": "Decision recorded: the generated map is mandatory."
+    },
+    {
+      "phrase": "no handwritten overlay change is permitted",
+      "meaning_ko": "수기 overlay 변경은 허용되지 않는다",
+      "usage_ko": "수동 예외를 금지할 때",
+      "example": "For this launch, the crash-dump scratch region moves upward by four megabytes through the generated map; no handwritten overlay change is permitted.",
+      "practice": "No handwritten overlay change is permitted after sign-off."
+    },
+    {
+      "phrase": "cannot disable build verification",
+      "meaning_ko": "build 검증을 끌 수 없다",
+      "usage_ko": "rollback 안전 경계를 정할 때",
+      "example": "The rollback switch can disable runtime watchpoints, but it cannot disable build verification or the processor-release gate.",
+      "practice": "The debug flag cannot disable build verification."
+    },
+    {
+      "phrase": "A clean average cannot erase one unowned byte",
+      "meaning_ko": "깨끗한 평균이 소유자 없는 1byte를 지울 수 없다",
+      "usage_ko": "평균이 안전 위반을 숨기지 못하게 할 때",
+      "example": "A clean average cannot erase one unowned byte.",
+      "practice": "A clean average cannot erase one unowned byte in the map."
+    }
+  ]
+}
