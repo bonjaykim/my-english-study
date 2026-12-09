@@ -1,0 +1,265 @@
+{
+  "date": "2026-12-10",
+  "category": "business",
+  "topic": "sw-field",
+  "subject": "Containing Foldable Display Flashes after Compensation Table Resets",
+  "title_ko": "보상 테이블 리셋 이후 폴더블 화면 섬광 현장 대응",
+  "summary_ko": "야간 충전 뒤 폴더블 단말을 처음 펼칠 때 panel controller reset과 compensation table 전송 재개가 겹쳐 서로 다른 세대의 보정값이 섞이는 문제를 다루는 가상의 현장 대응 회의입니다. 팀들은 banked transaction, receipt 기반 activation, 완전한 compatibility key, bounded neutral fallback과 단계적 배포 gate를 결정합니다. 모든 인물·조직·단말·panel·controller·firmware·driver·build·trace·log·결함·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Elena Park",
+      "team": "Display Systems"
+    },
+    {
+      "name": "Ravi Menon",
+      "team": "Kernel Power and I2C"
+    },
+    {
+      "name": "Sofia Laurent",
+      "team": "Panel Supplier Integration"
+    },
+    {
+      "name": "Daniel Cho",
+      "team": "Field Quality and Validation"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Field Impact Boundary",
+      "title_ko": "참석 확인 및 현장 영향 범위",
+      "turns": [
+        {
+          "speaker": "Elena Park",
+          "en": "Good morning. Display Systems, Kernel Power and I2C, Panel Supplier Integration, and Field Quality and Validation are represented. We are reviewing intermittent green flashes reported on the foldable model after roughly three months of use. The flash appears during the first unfold after overnight charging and lasts between 80 and 140 milliseconds. It leaves no screenshot artifact because the composition output is correct. Elena owns display initialization and compensation programming, Ravi owns the panel power sequence and I2C transport, Sofia owns panel firmware and factory calibration, and Daniel owns field reproduction and deployment evidence. We need to determine whether this is cosmetic noise, progressive panel damage, or an unsafe compensation state that requires immediate containment.",
+          "ko": "좋은 아침입니다. Display Systems, Kernel Power and I2C, Panel Supplier Integration, Field Quality and Validation 팀이 참석했습니다. 약 3개월 사용 후 폴더블 모델에서 간헐적인 녹색 섬광이 보고되어 검토합니다. 야간 충전 후 처음 펼칠 때 나타나며 80~140밀리초 지속됩니다. composition output은 정상이라 screenshot에는 남지 않습니다. Elena는 display initialization과 compensation programming, Ravi는 panel power sequence와 I2C transport, Sofia는 panel firmware와 factory calibration, Daniel은 field reproduction과 배포 증거를 맡습니다. 이것이 미용상 noise인지, 진행성 panel damage인지, 즉시 containment가 필요한 unsafe compensation state인지 결정해야 합니다."
+        },
+        {
+          "speaker": "Ravi Menon",
+          "en": "Kernel Power and I2C are present. Our traces show that the panel controller wakes twice during the failing transition. The hinge interrupt arrives 11 milliseconds before the charger policy releases the display rail vote. A brown transition on the 1.8-volt I/O rail resets the controller, but the Linux driver retains the previous transaction cursor. When power returns, the driver resumes at record 37 instead of restarting the 64-record health table. The bus reports success because every individual write is acknowledged. The final table therefore combines the first 36 records from generation 18 with the remaining records from generation 19. No transport error is visible unless we correlate rail voltage, controller boot count, and record sequence.",
+          "ko": "Kernel Power and I2C 팀이 참석했습니다. 실패 전환에서 panel controller가 두 번 깨어나는 것이 trace에 보입니다. hinge interrupt가 charger policy의 display rail vote 해제보다 11밀리초 먼저 들어옵니다. 1.8V I/O rail의 brown transition이 controller를 reset하지만 Linux driver는 이전 transaction cursor를 유지합니다. 전원이 돌아오면 64개 record health table을 처음부터 시작하지 않고 record 37에서 재개합니다. 개별 write가 모두 acknowledge되어 bus는 성공으로 보고합니다. 결과 table은 generation 18의 앞 36개 record와 generation 19의 나머지 record가 섞입니다. rail voltage, controller boot count, record sequence를 연계하지 않으면 transport error가 보이지 않습니다."
+        },
+        {
+          "speaker": "Sofia Laurent",
+          "en": "Panel Supplier Integration is present. The controller accepts a mixed table because the current protocol validates a checksum per record, not across the complete set. Generation 19 changes the low-luminance green correction in records 12, 41, and 52, so combining generations can briefly overdrive the green subpixel when the panel leaves its black refresh state. The controller replaces the table on the next normal blanking interval, which explains why the symptom disappears and why factory diagnostics pass. We have not found permanent electrical stress in returned panels. However, repeated mixed programming is outside the qualified operating contract. I cannot call it harmless until we bound the peak current and prove that every interrupted update converges to one generation.",
+          "ko": "Panel Supplier Integration 팀이 참석했습니다. 현재 protocol은 전체 set이 아니라 record별 checksum을 검증하므로 controller가 mixed table을 받아들입니다. generation 19는 record 12, 41, 52의 low-luminance green correction을 바꾸므로 generation이 섞이면 panel이 black refresh state를 벗어날 때 green subpixel을 잠깐 overdrive할 수 있습니다. 다음 정상 blanking interval에 controller가 table을 교체해 증상이 사라지고 factory diagnostics도 통과합니다. 반품 panel에서 영구적인 electrical stress는 찾지 못했습니다. 하지만 반복적인 mixed programming은 qualified operating contract 밖입니다. peak current를 제한하고 중단된 모든 update가 한 generation으로 수렴함을 증명하기 전에는 harmless라고 할 수 없습니다."
+        },
+        {
+          "speaker": "Daniel Cho",
+          "en": "Field Quality and Validation are present. We matched 27 customer reports to devices with at least 70 overnight charge cycles and frequent tent-mode use. In the lab, we reproduced 83 flashes in 4,600 scripted unfold events by releasing the charger and moving the hinge through 32 degrees within a 25-millisecond window. Holding the rail vote for 40 milliseconds eliminated the flash, while delaying only the composition commit did not. High-speed photodiode data shows a green peak 2.6 times the intended level, but total panel current remains below the hardware protection threshold. A control build that restarts table programming after any controller boot-count change produced no mixed generation in 12,000 events. The evidence points to state continuity, not panel wear.",
+          "ko": "Field Quality and Validation 팀이 참석했습니다. 최소 70회의 야간 충전 cycle과 잦은 tent mode 사용 이력이 있는 단말에서 고객 보고 27건을 일치시켰습니다. lab에서 charger 해제와 hinge의 32도 통과를 25밀리초 window 안에 수행하여 scripted unfold 4,600회 중 섬광 83회를 재현했습니다. rail vote를 40밀리초 유지하면 섬광이 사라졌지만 composition commit만 늦추면 사라지지 않았습니다. high-speed photodiode에서 의도치의 2.6배 green peak가 보였지만 총 panel current는 hardware protection threshold 아래였습니다. controller boot-count 변경 후 table programming을 다시 시작하는 control build에서는 12,000회 동안 mixed generation이 없었습니다. 증거는 panel wear가 아니라 state continuity를 가리킵니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Agenda and Atomic Table Contract",
+      "title_ko": "안건 및 원자적 테이블 계약",
+      "turns": [
+        {
+          "speaker": "Elena Park",
+          "en": "The agenda has three decisions. First, we need an atomic unit for a compensation update that survives controller reset, suspend, and hinge-mode changes. Second, we need a safe visible state while a complete table is unavailable. Third, we need a field rollout that distinguishes a protocol fix from a longer rail hold. We will not ship a color clamp that merely hides green flashes, because it could mask a different mixed table later. We also will not disable health compensation; that would increase mura as panels age. Each proposal must define identity, commit evidence, recovery behavior, and a measurable completion deadline. Let us keep the customer symptom and the underlying ownership failure on separate tracks.",
+          "ko": "안건에는 세 가지 결정이 있습니다. 첫째, controller reset, suspend, hinge mode 변경을 견디는 compensation update의 atomic unit이 필요합니다. 둘째, 완전한 table이 없을 때 안전한 visible state가 필요합니다. 셋째, protocol fix와 더 긴 rail hold를 구분하는 현장 rollout이 필요합니다. 녹색 섬광만 숨기는 color clamp는 향후 다른 mixed table을 감출 수 있어 배포하지 않겠습니다. health compensation을 끄지도 않겠습니다. panel aging에 따라 mura가 증가하기 때문입니다. 각 제안은 identity, commit evidence, recovery behavior, 측정 가능한 완료 기한을 정의해야 합니다. 고객 증상과 근본적인 ownership failure를 분리해서 다루겠습니다."
+        },
+        {
+          "speaker": "Ravi Menon",
+          "en": "I propose a boot-scoped controller epoch plus a table transaction identifier. Every record carries the table generation, transaction identifier, record index, and total count. The driver keeps no resumable cursor across an epoch change. It writes all records into the controller's inactive bank, reads back a rolling digest, and requests bank activation only after the controller returns the same digest and count. The active bank remains untouched during transfer. If the I/O rail drops, the new epoch invalidates the incomplete bank and Linux restarts from record zero. The kernel will also hold the rail vote until it receives either a commit receipt or an explicit abort receipt. Timeout alone cannot be interpreted as completion.",
+          "ko": "boot-scoped controller epoch와 table transaction identifier를 제안합니다. 모든 record는 table generation, transaction identifier, record index, total count를 포함합니다. driver는 epoch가 바뀌면 resumable cursor를 유지하지 않습니다. 모든 record를 controller의 inactive bank에 쓰고 rolling digest를 read back한 뒤 controller가 동일한 digest와 count를 반환할 때만 bank activation을 요청합니다. 전송 중 active bank는 건드리지 않습니다. I/O rail이 내려가면 새 epoch가 incomplete bank를 invalidate하고 Linux는 record zero부터 재시작합니다. kernel은 commit receipt 또는 명시적 abort receipt를 받을 때까지 rail vote도 유지합니다. timeout만으로 completion으로 해석할 수 없습니다."
+        },
+        {
+          "speaker": "Sofia Laurent",
+          "en": "The controller can support that contract with one firmware limitation. Its inactive bank is large enough for 64 records, but the activation command cannot compute the full digest internally within one blanking interval. We can store the host digest, independently compute a page digest during writes, and compare both at activation. The receipt will contain firmware build, controller epoch, table generation, transaction identifier, total count, page digest, and activation frame. If any field differs, the active bank stays unchanged. For older controller firmware, we can emulate atomicity by writing a shadow table and issuing a vendor commit command, but rollback after power loss is weaker. I recommend that legacy devices use a conservative factory table until their controller update succeeds.",
+          "ko": "controller는 한 가지 firmware 제한을 두고 그 계약을 지원할 수 있습니다. inactive bank는 64개 record에 충분하지만 activation command가 한 blanking interval 안에 full digest를 내부 계산할 수 없습니다. host digest를 저장하고 write 중 page digest를 독립 계산해 activation 때 둘을 비교할 수 있습니다. receipt에는 firmware build, controller epoch, table generation, transaction identifier, total count, page digest, activation frame이 들어갑니다. 어느 field라도 다르면 active bank는 그대로 유지됩니다. 구형 controller firmware에서는 shadow table을 쓰고 vendor commit command를 보내 atomicity를 흉내 낼 수 있지만 power loss 후 rollback이 약합니다. legacy device는 controller update가 성공할 때까지 conservative factory table을 사용하는 것을 권합니다."
+        },
+        {
+          "speaker": "Daniel Cho",
+          "en": "Validation will treat each receipt as evidence, not as a log decoration. Our oracle compares the activated bank readback, photodiode output, rail trace, and receipt fields for the same transaction. We will interrupt every record boundary, inject hinge transitions at five angles, vary charger release by one-millisecond steps, and force 1.8-volt dips from 20 to 300 microseconds. A pass requires either the previous complete table or the new complete table; no third digest is allowed. The display must remain black or use the conservative table until activation. We will archive the worst green peak, activation latency, restart count, and rail-hold duration. Missing receipt data counts as an unverified display state.",
+          "ko": "Validation은 각 receipt를 단순 log 장식이 아니라 증거로 취급합니다. oracle은 같은 transaction의 activated bank readback, photodiode output, rail trace, receipt field를 비교합니다. 모든 record boundary에서 중단하고, 다섯 hinge angle에서 transition을 주입하며, charger release를 1밀리초 단위로 바꾸고, 1.8V dip을 20~300마이크로초로 강제합니다. 이전 complete table 또는 새 complete table만 허용하며 제3의 digest는 허용하지 않습니다. activation 전까지 display는 black을 유지하거나 conservative table을 사용해야 합니다. 최악의 green peak, activation latency, restart count, rail-hold duration을 보관합니다. receipt data 누락은 unverified display state로 계산합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Technical Disagreement and Counterevidence",
+      "title_ko": "기술 이견 및 반증",
+      "turns": [
+        {
+          "speaker": "Elena Park",
+          "en": "I disagree with making the conservative factory table the default whenever a receipt is missing. On mature panels, that table can produce visible nonuniformity for several seconds, and users may interpret it as a new defect. Display Systems can preserve the last activated table across controller reset by caching it in protected host memory and replaying it before the first lit frame. That gives better visual continuity than a factory baseline. The risk is whether the cached table still belongs to this physical panel after a service replacement. Could we bind the cache to panel identity and aging counter, then reject it only when either changes? I want containment that is safe without creating a broader field regression.",
+          "ko": "receipt가 누락될 때마다 conservative factory table을 default로 쓰는 데 반대합니다. 오래 사용한 panel에서는 그 table이 몇 초 동안 visible nonuniformity를 만들 수 있고 사용자가 새 defect로 해석할 수 있습니다. Display Systems는 마지막 activated table을 protected host memory에 cache하고 첫 lit frame 전에 replay하여 controller reset을 넘어 보존할 수 있습니다. factory baseline보다 visual continuity가 좋습니다. 위험은 service replacement 후 cached table이 여전히 이 physical panel에 속하는지 여부입니다. cache를 panel identity와 aging counter에 bind하고 둘 중 하나가 바뀔 때만 거부할 수 있을까요? 더 넓은 field regression을 만들지 않는 안전한 containment를 원합니다."
+        },
+        {
+          "speaker": "Sofia Laurent",
+          "en": "Binding only to panel serial and aging counter is insufficient. A service tool can replace the controller board while retaining the panel glass, and the controller firmware may use a different interpretation of the same table generation. The compatibility key must include panel serial, controller silicon revision, firmware major version, calibration schema, aging counter range, and temperature bucket. The host cache also needs the activation receipt that originally proved the table. If any key component is unknown, replay must not occur before validation. We can reduce visible nonuniformity by deriving a bounded neutral table from factory anchors and the current aging range. It will not be perfect, but its electrical limits are known. Visual preference cannot outrank provenance.",
+          "ko": "panel serial과 aging counter만 bind하는 것은 부족합니다. service tool이 panel glass는 유지하면서 controller board를 교체할 수 있고, controller firmware가 같은 table generation을 다르게 해석할 수 있습니다. compatibility key에는 panel serial, controller silicon revision, firmware major version, calibration schema, aging counter range, temperature bucket이 포함되어야 합니다. host cache에는 원래 table을 증명한 activation receipt도 필요합니다. key component가 하나라도 unknown이면 validation 전 replay하면 안 됩니다. factory anchor와 현재 aging range로 bounded neutral table을 만들어 visible nonuniformity를 줄일 수 있습니다. 완벽하지 않지만 electrical limit는 알려져 있습니다. visual preference가 provenance보다 우선할 수 없습니다."
+        },
+        {
+          "speaker": "Ravi Menon",
+          "en": "There is another objection to immediate cached replay. Our power trace shows that the controller announces its epoch 3 milliseconds before its nonvolatile identity page becomes readable. If we start I2C writes on the epoch event, an old identity value can survive in the host adapter cache and falsely satisfy the compatibility key. The gate must wait for two identical identity reads separated by a controller heartbeat, with the boot count unchanged. Only then may the driver replay a receipt-bound table. During that window, the display pipeline can prepare composition but must keep the panel gate closed. I can bound the added delay to 24 milliseconds at the 99th percentile. A longer delay enters neutral-table mode rather than guessing identity.",
+          "ko": "즉시 cached replay하는 것에는 또 다른 반론이 있습니다. power trace에서 controller는 nonvolatile identity page가 readable해지기 3밀리초 전에 epoch를 알립니다. epoch event에서 I2C write를 시작하면 이전 identity value가 host adapter cache에 남아 compatibility key를 거짓으로 만족할 수 있습니다. gate는 controller heartbeat를 사이에 두고 동일한 identity read를 두 번 확인하며 boot count가 변하지 않아야 합니다. 그 뒤에만 driver가 receipt-bound table을 replay할 수 있습니다. 그 window 동안 display pipeline은 composition을 준비할 수 있지만 panel gate는 닫혀 있어야 합니다. 추가 delay를 99백분위 24밀리초로 제한할 수 있습니다. 더 길어지면 identity를 추측하지 않고 neutral-table mode로 들어갑니다."
+        },
+        {
+          "speaker": "Daniel Cho",
+          "en": "The counterexample confirms Ravi's concern. In 600 reset trials, a single identity read returned the previous controller revision 14 times. Two matching reads around one heartbeat eliminated stale acceptance in 20,000 trials. We then replaced the controller board while preserving panel glass and aging data. A serial-and-aging-only build replayed an incompatible table and produced a red peak 1.9 times target. The complete compatibility key rejected every replay and selected the neutral table. Users in a blind study noticed the neutral table on 7 percent of first frames, but none reported a flash; the effect cleared after verified activation within 180 milliseconds. That tradeoff is measurable and reversible. We should not optimize away a provenance check.",
+          "ko": "반례는 Ravi의 우려를 확인합니다. reset trial 600회에서 단일 identity read가 이전 controller revision을 14회 반환했습니다. heartbeat 하나를 사이에 둔 두 번의 동일 read는 20,000회에서 stale acceptance를 없앴습니다. 이후 panel glass와 aging data를 유지한 채 controller board를 교체했습니다. serial과 aging만 사용하는 build는 incompatible table을 replay해 target의 1.9배 red peak를 만들었습니다. complete compatibility key는 모든 replay를 거부하고 neutral table을 선택했습니다. blind study에서 사용자의 7%가 첫 frame의 neutral table을 인지했지만 flash를 보고한 사람은 없었고 verified activation 뒤 180밀리초 안에 효과가 사라졌습니다. 이 tradeoff는 측정 가능하고 되돌릴 수 있습니다. provenance check를 최적화로 제거하면 안 됩니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decision Owners and Deployment Gates",
+      "title_ko": "결정, 담당자 및 배포 게이트",
+      "turns": [
+        {
+          "speaker": "Elena Park",
+          "en": "Decision recorded. Compensation updates become banked transactions with generation, epoch, complete compatibility key, full count, and activation receipt. I own the Android display state machine, protected receipt cache, closed-gate behavior, and neutral-table presentation. My patch is due Thursday, December 10 at 17:00 Korea Standard Time. The first lit frame may use a cached table only after two stable identity reads and receipt validation. Otherwise it uses the bounded neutral table until a complete inactive bank is activated. No color clamp may hide an unverified state. I will also expose reason codes for cache accepted, identity pending, neutral fallback, transaction restarted, and verified activation to the validation trace.",
+          "ko": "결정을 기록합니다. compensation update는 generation, epoch, complete compatibility key, full count, activation receipt를 가진 banked transaction이 됩니다. Android display state machine, protected receipt cache, closed-gate behavior, neutral-table presentation은 제가 맡습니다. patch는 12월 10일 목요일 17:00 한국 표준시까지입니다. 첫 lit frame은 두 번의 stable identity read와 receipt validation 뒤에만 cached table을 사용할 수 있습니다. 그렇지 않으면 complete inactive bank가 activate될 때까지 bounded neutral table을 사용합니다. 어떤 color clamp도 unverified state를 숨길 수 없습니다. cache accepted, identity pending, neutral fallback, transaction restarted, verified activation reason code도 validation trace에 노출하겠습니다."
+        },
+        {
+          "speaker": "Ravi Menon",
+          "en": "I own the epoch handling, rail-vote lease, I2C restart logic, dual identity read, and commit-or-abort timeout. My kernel patch is due Friday, December 11 at 10:00 Korea Standard Time. The driver must restart at record zero after any boot-count change, sequence gap, bus recovery, or rail dip below 1.72 volts. The rail lease may add no more than 35 milliseconds at the 99th percentile and must release within 5 milliseconds of a valid receipt. We will reject duplicate record indexes, mismatched totals, stale transaction identifiers, and activation without readback. A debug switch may increase trace detail, but it cannot bypass the identity gate or convert timeout into success.",
+          "ko": "epoch handling, rail-vote lease, I2C restart logic, dual identity read, commit-or-abort timeout은 제가 맡습니다. kernel patch는 12월 11일 금요일 10:00 한국 표준시까지입니다. boot-count 변경, sequence gap, bus recovery, 1.72V 아래 rail dip이 하나라도 있으면 driver는 record zero부터 재시작해야 합니다. rail lease는 99백분위에서 35밀리초 이상 추가하면 안 되고 valid receipt 뒤 5밀리초 안에 해제되어야 합니다. duplicate record index, mismatched total, stale transaction identifier, readback 없는 activation을 거부합니다. debug switch는 trace detail을 늘릴 수 있지만 identity gate를 우회하거나 timeout을 success로 바꿀 수 없습니다."
+        },
+        {
+          "speaker": "Sofia Laurent",
+          "en": "I own controller firmware, inactive-bank validation, activation receipt, neutral-table bounds, and compatibility documentation. Firmware candidate P19.4 is due Friday at 13:00 Korea Standard Time, with the legacy emulation package due at 17:00. Activation requires matching host and page digests, all 64 indexes exactly once, and an unchanged epoch. The controller will preserve the previous active bank until the new receipt is durably written. Peak subpixel drive in neutral mode must remain within 1.08 times the factory limit from minus 10 to 45 degrees Celsius. The package will publish silicon revision and schema compatibility explicitly; an absent entry means incompatible, not probably compatible.",
+          "ko": "controller firmware, inactive-bank validation, activation receipt, neutral-table bound, compatibility documentation은 제가 맡습니다. firmware candidate P19.4는 금요일 13:00 한국 표준시까지, legacy emulation package는 17:00까지입니다. activation에는 host와 page digest 일치, 64개 index의 정확히 한 번 존재, unchanged epoch가 필요합니다. controller는 새 receipt가 durable하게 기록될 때까지 이전 active bank를 보존합니다. neutral mode의 peak subpixel drive는 영하 10도~영상 45도에서 factory limit의 1.08배 이내여야 합니다. package는 silicon revision과 schema compatibility를 명시적으로 게시하며 entry가 없으면 probably compatible이 아니라 incompatible입니다."
+        },
+        {
+          "speaker": "Daniel Cho",
+          "en": "I own field qualification and rollout monitoring. Entry requires 30,000 hinge transitions across charger states, 10,000 forced rail dips, 5,000 controller resets, and 500 service-board replacements. We require zero mixed digests, zero lit frame with unknown provenance, zero subpixel peak above the neutral limit, and zero activation receipt that disagrees with bank readback. First-frame latency may regress by at most 30 milliseconds at the 99th percentile. We will deploy to 1 percent for 24 hours, 10 percent for 48 hours, and 50 percent for 72 hours before full release. Any mixed generation, unexplained flash, receipt mismatch, or persistent neutral mode stops expansion automatically.",
+          "ko": "field qualification과 rollout monitoring은 제가 맡습니다. 진입에는 charger state를 조합한 hinge transition 30,000회, forced rail dip 10,000회, controller reset 5,000회, service-board replacement 500회가 필요합니다. mixed digest 0건, unknown provenance 상태의 lit frame 0건, neutral limit를 넘는 subpixel peak 0건, bank readback과 다른 activation receipt 0건을 요구합니다. first-frame latency는 99백분위에서 최대 30밀리초만 악화될 수 있습니다. 1%에 24시간, 10%에 48시간, 50%에 72시간 배포한 뒤 full release합니다. mixed generation, unexplained flash, receipt mismatch, persistent neutral mode가 하나라도 있으면 확장을 자동 중단합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Follow Up Review and Closure Criteria",
+      "title_ko": "후속 검토 및 종료 기준",
+      "turns": [
+        {
+          "speaker": "Elena Park",
+          "en": "The qualification review is Monday, December 14, 2026 at 15:00 Korea Standard Time. Elena, Ravi, Sofia, and Daniel are required attendees. The packet must link exact Android and kernel commits, controller firmware digest, compatibility matrix, neutral-table derivation, raw rail traces, bank readbacks, receipts, photodiode captures, and rollout controls. We will approve the 1-percent field stage, continue lab qualification, or issue immediate containment with the neutral table and delayed activation. I will inspect every restart above three attempts and every first-frame delay above 120 milliseconds individually. A clean visual average cannot compensate for one table with unknown provenance. I will publish the decision and residual risks by 17:00.",
+          "ko": "qualification review는 2026년 12월 14일 월요일 15:00 한국 표준시입니다. Elena, Ravi, Sofia, Daniel이 필수 참석자입니다. 자료에는 정확한 Android·kernel commit, controller firmware digest, compatibility matrix, neutral-table derivation, raw rail trace, bank readback, receipt, photodiode capture, rollout control이 연결되어야 합니다. 1% field stage 승인, lab qualification 계속, neutral table과 delayed activation을 이용한 즉시 containment 중 하나를 결정합니다. restart가 3회를 넘은 모든 사례와 first-frame delay가 120밀리초를 넘은 모든 사례를 개별 검토합니다. 깨끗한 visual average가 provenance가 unknown인 table 하나를 상쇄할 수 없습니다. 17:00까지 결정과 residual risk를 게시하겠습니다."
+        },
+        {
+          "speaker": "Ravi Menon",
+          "en": "For durable closure, the transaction contract must cover brightness aging updates, temperature compensation, factory calibration, and service recalibration through the same state machine. I will add a presubmit model that explores every ordering of hinge interrupt, charger release, rail dip, bus recovery, controller heartbeat, and suspend entry up to twelve events. Closure requires 200,000 model paths with no activation before complete identity and digest proof. Two consecutive monthly releases must show no cursor resume across epoch and no lease exceeding its bound. The kernel trace will retain reason codes and truncated transaction identifiers for 30 days, while raw panel identity remains only in protected engineering evidence.",
+          "ko": "지속 가능한 종료를 위해 transaction contract는 같은 state machine으로 brightness aging update, temperature compensation, factory calibration, service recalibration을 모두 다뤄야 합니다. hinge interrupt, charger release, rail dip, bus recovery, controller heartbeat, suspend entry를 12개 event까지 모든 순서로 탐색하는 presubmit model을 추가하겠습니다. complete identity와 digest proof 전에 activation이 없는 model path 200,000개가 종료 조건입니다. 연속 두 monthly release에서 epoch를 넘는 cursor resume가 0건이고 bound를 넘는 lease도 0건이어야 합니다. kernel trace는 reason code와 truncated transaction identifier를 30일 보존하고 raw panel identity는 protected engineering evidence에만 남깁니다."
+        },
+        {
+          "speaker": "Sofia Laurent",
+          "en": "The supplier exit criteria are independent. Across 100,000 interrupted writes, the controller must expose only the previous active bank or a fully verified new bank. We will test corrupted count, repeated index, stale epoch, mismatched digest, activation-frame loss, and power removal during receipt persistence. Legacy firmware must fail into the neutral table without accepting a partial shadow bank. We will retire per-record-only validation after two service-tool versions support the transaction receipt. Any future schema change requires a new compatibility entry and cannot reinterpret an old receipt. I will provide an electrical report showing peak current, temperature, and luminance bounds for both cached and neutral paths before field expansion.",
+          "ko": "supplier 종료 기준은 독립적입니다. interrupted write 100,000회에서 controller는 이전 active bank 또는 fully verified new bank만 노출해야 합니다. corrupted count, repeated index, stale epoch, mismatched digest, activation-frame loss, receipt persistence 중 power removal을 시험합니다. legacy firmware는 partial shadow bank를 받아들이지 않고 neutral table로 실패해야 합니다. 두 service-tool version이 transaction receipt를 지원하면 record별 validation만 하는 방식을 폐기합니다. 향후 schema 변경은 새 compatibility entry가 필요하며 old receipt를 재해석할 수 없습니다. field expansion 전에 cached path와 neutral path 모두의 peak current, temperature, luminance bound를 보여 주는 electrical report를 제공하겠습니다."
+        },
+        {
+          "speaker": "Daniel Cho",
+          "en": "The decision rehearsal is Monday, December 14 at 11:00 Korea Standard Time. Elena will demonstrate valid cached replay, identity rejection, and neutral fallback. Ravi will interrupt records 1, 32, and 64 with both a rail dip and controller reset. Sofia will replace the controller revision while preserving panel serial, then prove that the complete key blocks replay. I will compare bank digests, receipts, photodiode peaks, rail leases, and visible frames live. The rehearsal passes only when every interruption ends in the previous complete bank, the new complete bank, or bounded neutral mode. I will then sample 80 builds outside the demonstration. Any undeclared digest or lit unknown state removes the 15:00 approval option.",
+          "ko": "decision rehearsal은 12월 14일 월요일 11:00 한국 표준시입니다. Elena는 valid cached replay, identity rejection, neutral fallback을 시연합니다. Ravi는 record 1, 32, 64에서 rail dip과 controller reset을 함께 주입합니다. Sofia는 panel serial을 유지한 채 controller revision을 교체하고 complete key가 replay를 막는지 증명합니다. 저는 bank digest, receipt, photodiode peak, rail lease, visible frame을 실시간 비교합니다. 모든 interruption이 이전 complete bank, 새 complete bank, bounded neutral mode 중 하나로 끝나야 rehearsal이 통과합니다. 이후 시연 밖 build 80개를 sample합니다. undeclared digest나 lit unknown state가 하나라도 있으면 15:00 승인 선택지를 제거합니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "cosmetic noise, progressive panel damage, or an unsafe compensation state",
+      "meaning_ko": "미용상 noise, 진행성 손상, unsafe compensation state",
+      "usage_ko": "현장 영향 범위를 구분할 때",
+      "example": "We need to determine whether this is cosmetic noise, progressive panel damage, or an unsafe compensation state that requires immediate containment.",
+      "practice": "We must decide whether this is cosmetic noise, progressive damage, or an unsafe state."
+    },
+    {
+      "phrase": "No transport error is visible unless",
+      "meaning_ko": "~하지 않으면 transport error가 보이지 않는다",
+      "usage_ko": "숨은 조건을 밝힐 때",
+      "example": "No transport error is visible unless we correlate rail voltage, controller boot count, and record sequence.",
+      "practice": "No ownership error is visible unless we compare both generations."
+    },
+    {
+      "phrase": "I cannot call it harmless until",
+      "meaning_ko": "~하기 전에는 harmless라고 할 수 없다",
+      "usage_ko": "안전 판단을 유보할 때",
+      "example": "I cannot call it harmless until we bound the peak current and prove that every interrupted update converges to one generation.",
+      "practice": "I cannot call it harmless until the retry path is verified."
+    },
+    {
+      "phrase": "The evidence points to",
+      "meaning_ko": "증거는 ~을 가리킨다",
+      "usage_ko": "근거 기반 원인을 제시할 때",
+      "example": "The evidence points to state continuity, not panel wear.",
+      "practice": "The evidence points to a sequencing defect."
+    },
+    {
+      "phrase": "keep the customer symptom and the underlying ownership failure on separate tracks",
+      "meaning_ko": "고객 증상과 근본 소유권 실패를 분리해서 다루다",
+      "usage_ko": "증상과 원인을 병행 관리할 때",
+      "example": "Let us keep the customer symptom and the underlying ownership failure on separate tracks.",
+      "practice": "Keep the outage and the accounting defect on separate tracks."
+    },
+    {
+      "phrase": "Timeout alone cannot be interpreted as completion",
+      "meaning_ko": "timeout만으로 완료로 해석할 수 없다",
+      "usage_ko": "완료 증거를 엄격히 정의할 때",
+      "example": "Timeout alone cannot be interpreted as completion.",
+      "practice": "Silence alone cannot be interpreted as completion."
+    },
+    {
+      "phrase": "Missing receipt data counts as an unverified display state",
+      "meaning_ko": "receipt 누락은 검증되지 않은 상태로 센다",
+      "usage_ko": "증거 누락을 실패로 처리할 때",
+      "example": "Missing receipt data counts as an unverified display state.",
+      "practice": "Missing lineage data counts as an unverified transaction."
+    },
+    {
+      "phrase": "I disagree with making",
+      "meaning_ko": "~로 만드는 데 반대한다",
+      "usage_ko": "설계 이견을 명확히 말할 때",
+      "example": "I disagree with making the conservative factory table the default whenever a receipt is missing.",
+      "practice": "I disagree with making reboot the default recovery."
+    },
+    {
+      "phrase": "Visual preference cannot outrank provenance",
+      "meaning_ko": "시각적 선호가 provenance보다 우선할 수 없다",
+      "usage_ko": "품질보다 무결성을 우선할 때",
+      "example": "Visual preference cannot outrank provenance.",
+      "practice": "Convenience cannot outrank provenance."
+    },
+    {
+      "phrase": "The counterexample confirms",
+      "meaning_ko": "반례가 ~을 확인한다",
+      "usage_ko": "반증으로 우려를 입증할 때",
+      "example": "The counterexample confirms Ravi's concern.",
+      "practice": "The counterexample confirms the race condition."
+    },
+    {
+      "phrase": "That tradeoff is measurable and reversible",
+      "meaning_ko": "그 tradeoff는 측정 가능하고 되돌릴 수 있다",
+      "usage_ko": "제한적 선택을 정당화할 때",
+      "example": "That tradeoff is measurable and reversible.",
+      "practice": "The rollout tradeoff is measurable and reversible."
+    },
+    {
+      "phrase": "Decision recorded",
+      "meaning_ko": "결정을 기록함",
+      "usage_ko": "합의를 공식 확정할 때",
+      "example": "Decision recorded.",
+      "practice": "Decision recorded: the receipt gate is mandatory."
+    },
+    {
+      "phrase": "cannot bypass the identity gate",
+      "meaning_ko": "identity gate를 우회할 수 없다",
+      "usage_ko": "debug 예외 경계를 정할 때",
+      "example": "A debug switch may increase trace detail, but it cannot bypass the identity gate or convert timeout into success.",
+      "practice": "A service flag cannot bypass the identity gate."
+    },
+    {
+      "phrase": "an absent entry means incompatible",
+      "meaning_ko": "entry가 없으면 incompatible을 뜻한다",
+      "usage_ko": "기본 거부 원칙을 말할 때",
+      "example": "The package will publish silicon revision and schema compatibility explicitly; an absent entry means incompatible, not probably compatible.",
+      "practice": "In this matrix, an absent entry means incompatible."
+    },
+    {
+      "phrase": "A clean visual average cannot compensate for one table with unknown provenance",
+      "meaning_ko": "깨끗한 평균이 provenance unknown table 하나를 상쇄할 수 없다",
+      "usage_ko": "평균으로 안전 위반을 숨기지 않을 때",
+      "example": "A clean visual average cannot compensate for one table with unknown provenance.",
+      "practice": "A clean average cannot compensate for one artifact with unknown provenance."
+    }
+  ]
+}
