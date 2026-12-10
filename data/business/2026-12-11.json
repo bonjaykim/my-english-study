@@ -1,0 +1,265 @@
+{
+  "date": "2026-12-11",
+  "category": "business",
+  "topic": "sw-kickoff",
+  "subject": "Kicking Off a Topology Aware IRQ Affinity Guard",
+  "title_ko": "CPU 토폴로지 인지형 IRQ affinity 가드 착수",
+  "summary_ko": "새 CPU core topology에 이전 제품의 numeric IRQ affinity mask가 적용되어 camera frame deadline을 침범하는 문제를 예방하기 위한 가상의 Android 시스템 SW 착수 회의입니다. 팀들은 symbolic role 기반 policy compiler, signed topology manifest, boot attestation, structural proof와 qualification obligation의 분리, 정량 CI gate를 결정합니다. 모든 인물·조직·단말·board·CPU·interrupt·manifest·artifact·build·trace·log·결함·수치·일정은 Business English 교육을 위한 가상 설정이며 실제 기업이나 제품의 실제 결함을 주장하지 않습니다.",
+  "participants": [
+    {
+      "name": "Mina Kwon",
+      "team": "Android Performance"
+    },
+    {
+      "name": "Owen Blake",
+      "team": "Kernel Scheduling"
+    },
+    {
+      "name": "Priya Nair",
+      "team": "BSP Configuration"
+    },
+    {
+      "name": "Lucas Meyer",
+      "team": "CI and System Validation"
+    }
+  ],
+  "sections": [
+    {
+      "title_en": "Attendance and Pilot Boundary",
+      "title_ko": "참석 확인 및 파일럿 범위",
+      "turns": [
+        {
+          "speaker": "Mina Kwon",
+          "en": "Good morning. Android Performance, Kernel Scheduling, BSP Configuration, and CI and System Validation are represented. We are kicking off a guardrail project after three development boards showed severe camera-preview jitter even though CPU utilization stayed below 42 percent. Mina owns workload budgets and user-visible metrics, Owen owns interrupt placement and scheduler interaction, Priya owns topology descriptions and product configuration, and Lucas owns CI orchestration and independent evidence. The immediate symptom is not a release incident; it was found before product freeze. Our goal is to prevent the same class of error when silicon revisions, core counts, or isolated-CPU policies change. Today we must agree on scope, interfaces, milestones, ownership, stop conditions, and a follow-up review with reproducible evidence.",
+          "ko": "좋은 아침입니다. Android Performance, Kernel Scheduling, BSP Configuration, CI and System Validation 팀이 참석했습니다. CPU utilization이 42% 미만인데도 개발 board 3대에서 camera preview jitter가 심하게 나타난 뒤 guardrail project를 시작합니다. Mina는 workload budget과 user-visible metric, Owen은 interrupt placement와 scheduler interaction, Priya는 topology description과 product configuration, Lucas는 CI orchestration과 독립 증거를 맡습니다. 즉각적인 증상은 release incident가 아니라 product freeze 전에 발견되었습니다. 목표는 silicon revision, core count, isolated-CPU policy가 바뀔 때 같은 유형의 오류를 예방하는 것입니다. 오늘 scope, interface, milestone, ownership, stop condition, 재현 가능한 증거를 갖춘 follow-up review를 합의해야 합니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "Kernel Scheduling is present. The failing boards use a new ten-core topology, but one inherited affinity file still treats logical CPU 7 as a housekeeping core. On the new revision, CPU 7 is the sole prime core reserved for frame-composition bursts. Storage completion, camera CSI, and modem diagnostic interrupts all land there because their hexadecimal masks were copied from the eight-core product. During preview, 99th-percentile interrupt occupancy reaches 6.8 milliseconds inside a 16.7-millisecond frame. Average load hides the collision because the remaining cores are idle. Moving those interrupts to the efficiency cluster reduces missed frames from 4.3 percent to 0.06 percent. The kernel accepted every mask because each referenced CPU exists; it cannot infer the product intent behind a valid number.",
+          "ko": "Kernel Scheduling 팀이 참석했습니다. 실패 board는 새 10-core topology를 사용하지만 상속된 affinity file 하나가 logical CPU 7을 여전히 housekeeping core로 취급합니다. 새 revision에서 CPU 7은 frame-composition burst 전용 prime core입니다. 8-core 제품의 hexadecimal mask를 복사했기 때문에 storage completion, camera CSI, modem diagnostic interrupt가 모두 그곳에 배치됩니다. preview 중 16.7밀리초 frame 안에서 99백분위 interrupt occupancy가 6.8밀리초에 이릅니다. 나머지 core가 idle이라 average load는 충돌을 숨깁니다. interrupt를 efficiency cluster로 옮기면 missed frame이 4.3%에서 0.06%로 줄어듭니다. 각 mask가 존재하는 CPU를 가리켜 kernel은 모두 수락했으며 valid number 뒤의 product intent는 추론할 수 없습니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "BSP Configuration is present. The masks come from four independent sources: device tree, an init script, a vendor performance XML, and a modem packaging fragment. They use different numbering conventions, and only the XML names topology classes. A product engineer changed the CPU map in device tree but did not know that the packaging fragment was generated from a spreadsheet maintained by another team. The build compared file syntax, not semantic placement. I propose that we stop treating raw CPU numbers as configuration authority. Products should declare symbolic roles such as latency-sensitive, housekeeping, isolated, thermal-spare, and interrupt-capable. A compiler can resolve those roles against the signed topology manifest and reject policies that cannot be satisfied. The pilot must prove that this abstraction covers real devices without hiding hardware constraints.",
+          "ko": "BSP Configuration 팀이 참석했습니다. mask는 device tree, init script, vendor performance XML, modem packaging fragment라는 독립적인 네 원본에서 나옵니다. numbering convention이 서로 다르고 XML만 topology class를 이름으로 표시합니다. product engineer는 device tree의 CPU map을 변경했지만 packaging fragment가 다른 팀의 spreadsheet에서 생성된다는 사실을 몰랐습니다. build는 semantic placement가 아니라 file syntax만 비교했습니다. raw CPU number를 configuration authority로 취급하지 말아야 합니다. 제품은 latency-sensitive, housekeeping, isolated, thermal-spare, interrupt-capable 같은 symbolic role을 선언해야 합니다. compiler가 signed topology manifest에 맞춰 role을 resolve하고 충족할 수 없는 policy를 거부할 수 있습니다. pilot은 hardware constraint를 숨기지 않으면서 이 abstraction이 실제 device를 포괄함을 증명해야 합니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "CI and System Validation are present. We reproduced the problem on revision B but not revision A, although both builds had the same source label. The artifact digests differed because a late packaging job substituted the spreadsheet-derived fragment after presubmit. Our current camera test records frame rate, not interrupt residency, so it reported 30 frames per second while delivering frames unevenly. We need evidence at three layers: generated-policy equivalence before signing, boot-time confirmation of the resolved map, and workload traces that link interrupt service time to frame deadlines. I will not accept a test that passes by lowering camera load or disabling modem diagnostics. The guard must detect a conflicting topology even when the benchmark happens to look smooth.",
+          "ko": "CI and System Validation 팀이 참석했습니다. source label이 같은데도 revision B에서 문제를 재현했고 revision A에서는 재현되지 않았습니다. late packaging job이 presubmit 뒤 spreadsheet fragment를 대체해 artifact digest가 달랐습니다. 현재 camera test는 interrupt residency가 아니라 frame rate만 기록해 frame이 불균일하게 전달돼도 초당 30 frame으로 보고했습니다. signing 전 generated-policy equivalence, boot 시 resolved map 확인, interrupt service time을 frame deadline과 연결하는 workload trace라는 세 계층 증거가 필요합니다. camera load를 낮추거나 modem diagnostics를 끄는 방식으로 통과하는 test는 인정하지 않겠습니다. benchmark가 우연히 smooth해도 guard가 conflicting topology를 탐지해야 합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Requirements and Evidence Model",
+      "title_ko": "요구사항 및 증거 모델",
+      "turns": [
+        {
+          "speaker": "Mina Kwon",
+          "en": "The pilot covers camera preview, app launch, sustained storage, audio playback, thermal throttling, and modem logging on three topology families: eight-core, nine-core, and ten-core. It does not redesign the scheduler or tune every interrupt. The deliverable is a policy compiler, a boot attestation record, and a CI oracle that can explain why a placement is allowed. Each workload receives a deadline budget and a maximum shared-core interference budget. We will measure 50th, 95th, and 99th percentiles, plus worst consecutive deadline misses. Averages are supporting context only. The project succeeds when a topology change either generates an equivalent policy with proof or fails before signing with a precise unsatisfied constraint. Silent fallback to a numeric mask is out of scope and prohibited.",
+          "ko": "pilot은 8-core, 9-core, 10-core 세 topology family에서 camera preview, app launch, sustained storage, audio playback, thermal throttling, modem logging을 다룹니다. scheduler를 재설계하거나 모든 interrupt를 tuning하지는 않습니다. deliverable은 policy compiler, boot attestation record, placement 허용 이유를 설명하는 CI oracle입니다. 각 workload에는 deadline budget과 최대 shared-core interference budget을 부여합니다. 50, 95, 99백분위와 최악의 연속 deadline miss를 측정하며 average는 보조 정보일 뿐입니다. topology 변경이 proof를 가진 equivalent policy를 만들거나 signing 전에 정확한 unsatisfied constraint로 실패할 때 성공입니다. numeric mask로의 silent fallback은 범위 밖이며 금지합니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "The manifest should describe immutable facts and measured capabilities separately. Immutable facts include logical CPU identity, cluster, capacity class, interrupt routing support, hotplug behavior, and isolation eligibility. Measured capabilities include sustainable frequency, thermal derating, and maximum observed interrupt latency under reference load. Policies request roles and constraints rather than CPU indexes: for example, camera CSI needs an interrupt-capable housekeeping CPU outside the prime composition set, with at least two eligible siblings for failover. The resolver returns a primary target, ordered alternatives, and the reason each candidate was excluded. At boot, the kernel hashes the online topology and resolved policy, then exposes both digests and the actual affinity through a read-only record. A mismatch blocks performance qualification, even if Linux can boot.",
+          "ko": "manifest는 immutable fact와 measured capability를 분리해 기술해야 합니다. immutable fact에는 logical CPU identity, cluster, capacity class, interrupt routing support, hotplug behavior, isolation eligibility가 포함됩니다. measured capability에는 sustainable frequency, thermal derating, reference load에서 관찰된 최대 interrupt latency가 포함됩니다. policy는 CPU index가 아니라 role과 constraint를 요청합니다. 예를 들어 camera CSI는 prime composition set 밖의 interrupt-capable housekeeping CPU가 필요하고 failover용 eligible sibling이 최소 2개 있어야 합니다. resolver는 primary target, 순서가 있는 alternative, 각 candidate가 제외된 이유를 반환합니다. boot 시 kernel은 online topology와 resolved policy를 hash하고 두 digest와 actual affinity를 read-only record로 노출합니다. mismatch는 Linux가 boot 가능해도 performance qualification을 차단합니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I will define one canonical topology manifest per hardware revision, not per marketing model. Product overlays may request roles, but they cannot redefine capacity or routing facts. The compiler will generate device-tree properties, init commands, vendor XML, and packaging fragments from one resolution result. Every output embeds the manifest digest, policy digest, resolver version, and product identifier. If a downstream tool cannot carry those fields, its artifact remains unsigned. We also need explicit handling for CPUs that are temporarily offline. The resolver can name alternatives, but runtime selection must preserve the same role constraints and emit a transition receipt. A CPU becoming online does not authorize migration by itself. This keeps dynamic recovery within the reviewed policy rather than creating a second, hidden placement engine.",
+          "ko": "hardware revision마다 하나의 canonical topology manifest를 정의하고 marketing model별로 만들지 않겠습니다. product overlay는 role을 요청할 수 있지만 capacity나 routing fact를 재정의할 수 없습니다. compiler는 한 resolution result에서 device-tree property, init command, vendor XML, packaging fragment를 생성합니다. 모든 output은 manifest digest, policy digest, resolver version, product identifier를 포함합니다. downstream tool이 그 field를 담지 못하면 artifact는 unsigned 상태로 남습니다. temporarily offline CPU도 명시적으로 처리해야 합니다. resolver가 alternative를 이름으로 제공할 수 있지만 runtime selection은 같은 role constraint를 보존하고 transition receipt를 방출해야 합니다. CPU가 online이 됐다는 사실만으로 migration을 허용하지 않습니다. dynamic recovery를 두 번째 hidden placement engine이 아니라 reviewed policy 안에 유지합니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "For the evidence model, CI will assign a stable claim identifier to every structural rule and qualification obligation. Test results reference those identifiers rather than free-form names, so a renamed workload cannot inherit evidence accidentally. The database rejects an evidence record when its manifest, policy, resolver, kernel, or workload digest differs from the declared claim context. We will expose a human-readable explanation beside the machine verdict, but the explanation cannot override it. This gives reviewers a complete chain from product intent through generated artifacts to observed deadlines, and it makes stale evidence visible before promotion.",
+          "ko": "evidence model을 위해 CI는 모든 structural rule과 qualification obligation에 stable claim identifier를 부여합니다. test result는 free-form name 대신 identifier를 참조하므로 이름이 바뀐 workload가 우연히 evidence를 상속할 수 없습니다. manifest, policy, resolver, kernel, workload digest가 선언된 claim context와 다르면 database가 evidence record를 거부합니다. machine verdict 옆에 사람이 읽을 수 있는 설명을 제공하지만 설명이 verdict를 override할 수는 없습니다. product intent부터 generated artifact와 observed deadline까지 완전한 chain을 만들고 promotion 전에 stale evidence를 드러냅니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Technical Disagreement and Counterevidence",
+      "title_ko": "기술 이견 및 반증",
+      "turns": [
+        {
+          "speaker": "Lucas Meyer",
+          "en": "I disagree with making a build fail whenever one measured capability falls below its reference threshold. Lab temperature, silicon variation, and instrumentation overhead can shift sustainable frequency without invalidating the topology. If measurement directly controls signing, we may quarantine healthy builds for environmental noise. I prefer immutable constraints as hard failures and measured capabilities as workload gates. The CI oracle should run the same policy under cold, nominal, and warm conditions, then compare deadline interference rather than a single frequency number. However, I agree that missing measurement cannot become a pass. It should create an INCOMPLETE verdict that prevents rollout but still allows engineering images. Can the compiler preserve that distinction without weakening the signed policy?",
+          "ko": "measured capability 하나가 reference threshold 아래라는 이유로 build를 실패시키는 데 반대합니다. lab temperature, silicon variation, instrumentation overhead가 topology를 무효화하지 않고도 sustainable frequency를 바꿀 수 있습니다. measurement가 signing을 직접 제어하면 environmental noise로 healthy build를 quarantine할 수 있습니다. immutable constraint는 hard failure, measured capability는 workload gate로 두는 것을 선호합니다. CI oracle은 cold, nominal, warm condition에서 같은 policy를 실행하고 단일 frequency 수치가 아니라 deadline interference를 비교해야 합니다. 하지만 missing measurement를 pass로 만들 수 없다는 데 동의합니다. rollout을 막지만 engineering image는 허용하는 INCOMPLETE verdict여야 합니다. signed policy를 약화하지 않으면서 compiler가 그 구분을 보존할 수 있을까요?"
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "That distinction is sound if the signed artifact states which claims are structural and which are qualification claims. The resolver may prove that camera CSI never targets the isolated prime core; that is structural. It cannot prove that two housekeeping CPUs always meet a 900-microsecond latency budget under heat; that requires measurement. The artifact should contain a structural proof graph and a list of unresolved qualification obligations. Production signing requires an empty structural-error set, while release promotion requires every obligation to have a passing evidence reference. Engineering signing may carry INCOMPLETE obligations, but the boot record must expose them so test results cannot be mistaken for production evidence. We should fail closed on unknown topology identity, because no workload result can validate a policy resolved against the wrong hardware.",
+          "ko": "signed artifact가 structural claim과 qualification claim을 구분하면 그 차이는 타당합니다. resolver는 camera CSI가 isolated prime core를 절대 target하지 않는다는 것을 증명할 수 있으며 이는 structural입니다. 두 housekeeping CPU가 heat 상태에서도 항상 900마이크로초 latency budget을 충족하는지는 증명할 수 없고 measurement가 필요합니다. artifact에는 structural proof graph와 unresolved qualification obligation 목록이 있어야 합니다. production signing에는 structural-error set이 비어야 하고 release promotion에는 모든 obligation의 passing evidence reference가 필요합니다. engineering signing은 INCOMPLETE obligation을 가질 수 있지만 boot record가 이를 노출해 test result가 production evidence로 오인되지 않게 해야 합니다. unknown topology identity는 wrong hardware에 resolve된 policy를 어떤 workload result도 검증할 수 없으므로 fail closed해야 합니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "The counterevidence supports that boundary. We replayed the revision-B policy on 40 boards across three temperatures. Sustainable prime frequency varied by 11 percent, yet every corrected placement met the frame deadline. A deliberately wrong structural map missed frames at every temperature, including the fastest board. We then removed thermal evidence from a corrected build. It looked smooth in a five-minute run but exceeded the audio interference budget after 47 minutes, so INCOMPLETE was the right verdict. Finally, we changed the topology identifier while retaining identical CPU counts. Numeric validation passed, but the prime and medium capacity classes were reversed. A structural identity gate caught it immediately. Performance evidence can close an obligation; it cannot repair a false topology premise.",
+          "ko": "세 온도에서 revision-B policy를 board 40대에 replay했습니다. sustainable prime frequency는 11% 변했지만 corrected placement는 모두 frame deadline을 지켰습니다. 의도적으로 잘못된 structural map은 가장 빠른 board를 포함해 모든 온도에서 frame을 놓쳤습니다. corrected build에서 thermal evidence를 제거하자 5분 run은 smooth했지만 47분 뒤 audio interference budget을 넘었으므로 INCOMPLETE verdict가 맞았습니다. 마지막으로 CPU count는 유지하면서 topology identifier를 바꿨습니다. numeric validation은 통과했지만 prime과 medium capacity class가 뒤집혔습니다. structural identity gate가 즉시 잡았습니다. performance evidence는 obligation을 닫을 수 있지만 false topology premise를 고칠 수는 없습니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I want one more boundary in the pilot. The resolver must never choose a different role merely to make an impossible product request compile. If a nine-core revision lacks two eligible housekeeping alternatives, the output is UNSATISFIED, not a weakened single-target policy. Product teams may revise their request through review, but the compiler cannot negotiate silently. We will test this with reduced-core manifests, disabled interrupt routing, and conflicting isolation sets. Each failure must name the smallest unsatisfied constraint set so the owner can change the right requirement instead of broadening every mask.",
+          "ko": "pilot에 경계를 하나 더 두고 싶습니다. impossible product request를 compile하기 위해 resolver가 다른 role을 선택하면 안 됩니다. 9-core revision에 eligible housekeeping alternative가 2개 없으면 output은 약화된 single-target policy가 아니라 UNSATISFIED입니다. product team은 review를 통해 request를 수정할 수 있지만 compiler가 몰래 협상할 수 없습니다. reduced-core manifest, disabled interrupt routing, conflicting isolation set으로 시험합니다. 각 failure는 smallest unsatisfied constraint set을 이름으로 표시해 owner가 모든 mask를 넓히는 대신 올바른 requirement를 바꿀 수 있게 해야 합니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Decisions Owners and Milestones",
+      "title_ko": "결정, 담당자 및 마일스톤",
+      "turns": [
+        {
+          "speaker": "Mina Kwon",
+          "en": "Decision recorded. We will build the topology-aware IRQ affinity guard as a six-week pilot. Structural resolution and qualification evidence remain separate but linked by immutable digests. I own workload definitions, deadline budgets, interference budgets, and the approval matrix. The first budget package is due Friday, December 11 at 17:00 Korea Standard Time. Camera preview requires fewer than 0.1 percent missed frames, audio permits no underrun in 20 hours, app-launch 99th percentile may regress by no more than 2 percent, and sustained storage must retain 95 percent of baseline throughput. Any benchmark configuration that disables a declared interrupt source is invalid. I will publish approved reference workloads and their exact versions so teams cannot tune against moving targets.",
+          "ko": "결정을 기록합니다. topology-aware IRQ affinity guard를 6주 pilot으로 구축합니다. structural resolution과 qualification evidence는 분리하되 immutable digest로 연결합니다. workload definition, deadline budget, interference budget, approval matrix는 제가 맡습니다. 첫 budget package는 12월 11일 금요일 17:00 한국 표준시까지입니다. camera preview는 missed frame 0.1% 미만, audio는 20시간 underrun 0건, app launch 99백분위 regression 2% 이하, sustained storage는 baseline throughput 95% 이상이어야 합니다. 선언된 interrupt source를 끄는 benchmark configuration은 invalid입니다. 팀이 움직이는 target에 맞춰 tuning하지 못하도록 승인된 reference workload와 정확한 version을 게시하겠습니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "I own the manifest schema for kernel facts, the symbolic constraint language, boot attestation, and runtime transition receipts. Schema version one and a resolver prototype are due Monday, December 14 at 14:00 Korea Standard Time. The prototype must reject nonexistent roles, overlapping isolation claims, unsupported routing, fewer alternatives than policy requires, and any raw numeric mask in a product overlay. Resolution must be deterministic: the same manifest, policy, and resolver version produce byte-identical outputs. Boot comparison must complete within 8 milliseconds and add less than 12 kilobytes of persistent memory. A debug parameter may print the proof graph, but it cannot change candidate order, accept an unknown identity, or suppress an unresolved structural error.",
+          "ko": "kernel fact용 manifest schema, symbolic constraint language, boot attestation, runtime transition receipt는 제가 맡습니다. schema version 1과 resolver prototype은 12월 14일 월요일 14:00 한국 표준시까지입니다. prototype은 nonexistent role, overlapping isolation claim, unsupported routing, policy가 요구한 수보다 적은 alternative, product overlay의 raw numeric mask를 거부해야 합니다. resolution은 deterministic해야 하며 같은 manifest, policy, resolver version은 byte-identical output을 만듭니다. boot comparison은 8밀리초 안에 끝나고 persistent memory를 12KB 미만 추가해야 합니다. debug parameter는 proof graph를 출력할 수 있지만 candidate order를 바꾸거나 unknown identity를 수락하거나 unresolved structural error를 숨길 수 없습니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "I own canonical manifests for revisions A, B, and C, migration of the four configuration sources, generated-artifact provenance, and downstream-tool compatibility. Revision A and B conversion is due Tuesday, December 15 at 16:00 Korea Standard Time; revision C follows on December 18. I will delete spreadsheet authority only after two clean builds reproduce every artifact from source. Until then, CI compares generated fragments with legacy fragments and fails on semantic difference, even when text formatting differs. Each exception needs an owner, expiry date, affected interrupt, and proof that no protected role is targeted. Exceptions cannot survive a topology digest change. Packaging will refuse unsigned fragments and will not substitute a last-known-good mask after resolver failure.",
+          "ko": "revision A, B, C의 canonical manifest, 네 configuration source migration, generated-artifact provenance, downstream-tool compatibility는 제가 맡습니다. revision A와 B conversion은 12월 15일 화요일 16:00 한국 표준시까지이며 revision C는 12월 18일입니다. source에서 모든 artifact를 재현한 clean build 두 번 뒤에만 spreadsheet authority를 삭제합니다. 그전까지 CI는 generated fragment와 legacy fragment를 비교하고 text formatting이 달라도 semantic difference가 있으면 실패합니다. 각 exception에는 owner, expiry date, affected interrupt, protected role을 target하지 않는다는 proof가 필요합니다. topology digest가 바뀌면 exception은 유지될 수 없습니다. packaging은 unsigned fragment를 거부하고 resolver failure 뒤 last-known-good mask를 대체하지 않습니다."
+        },
+        {
+          "speaker": "Lucas Meyer",
+          "en": "For rollout control, the new guard first runs in advisory mode on engineering branches for five working days. Advisory means it records the verdict but does not permit a structurally invalid artifact to reach production signing. It only allows us to measure migration noise and missing ownership metadata. After the checkpoint, revisions A and B enter enforcement together so teams cannot route work around one protected branch. The rollback switch may disable qualification scheduling during a lab outage, but it cannot accept raw masks, suppress boot mismatch, or reuse evidence from another digest context. Every rollback action is reason-coded and expires automatically.",
+          "ko": "rollout control을 위해 새 guard는 engineering branch에서 5 working day 동안 advisory mode로 먼저 실행됩니다. advisory는 verdict를 기록한다는 뜻이며 structurally invalid artifact가 production signing에 도달하도록 허용한다는 뜻이 아닙니다. migration noise와 missing ownership metadata를 측정할 수 있을 뿐입니다. checkpoint 뒤 revision A와 B는 함께 enforcement에 들어가 팀이 보호되지 않은 branch로 작업을 우회하지 못하게 합니다. rollback switch는 lab outage 중 qualification scheduling을 끌 수 있지만 raw mask를 수락하거나 boot mismatch를 숨기거나 다른 digest context의 evidence를 재사용할 수 없습니다. 모든 rollback action은 reason code를 가지며 자동 만료됩니다."
+        }
+      ]
+    },
+    {
+      "title_en": "Validation Plan and Follow Up",
+      "title_ko": "검증 계획 및 후속 회의",
+      "turns": [
+        {
+          "speaker": "Lucas Meyer",
+          "en": "I own the CI oracle, hardware matrix, fault injection, and rollout dashboard. Entry requires 6,000 static resolution cases, 900 boots across three revisions, and 300 hours of mixed workload. We require zero accepted raw masks, zero boot-to-artifact digest mismatch, zero interrupt on a forbidden role, and zero unexplained transition receipt. Qualification obligations must pass at 10, 25, and 40 degrees Celsius. The pilot stops if the resolver produces nondeterministic bytes, boot attestation exceeds 8 milliseconds in more than 1 percent of runs, or corrected policy causes a deadline regression above Mina's budget. I will retain traces for every failure and a random 5 percent of passes; aggregate dashboards alone are not sufficient evidence.",
+          "ko": "CI oracle, hardware matrix, fault injection, rollout dashboard는 제가 맡습니다. 진입에는 static resolution case 6,000개, 세 revision의 boot 900회, mixed workload 300시간이 필요합니다. accepted raw mask 0건, boot-to-artifact digest mismatch 0건, forbidden role의 interrupt 0건, 설명되지 않은 transition receipt 0건을 요구합니다. qualification obligation은 10도, 25도, 40도에서 통과해야 합니다. resolver가 nondeterministic byte를 만들거나 boot attestation이 run의 1% 넘게 8밀리초를 초과하거나 corrected policy가 Mina budget 이상의 deadline regression을 만들면 pilot을 중단합니다. 모든 failure와 pass의 random 5% trace를 보존하며 aggregate dashboard만으로는 충분한 증거가 아닙니다."
+        },
+        {
+          "speaker": "Mina Kwon",
+          "en": "The architecture checkpoint is Wednesday, December 16, 2026 at 15:30 Korea Standard Time. Mina, Owen, Priya, and Lucas are required attendees. The packet must include schema version one, two converted manifests, the resolver proof graph, generated artifact digests, boot records, the first static-case results, and one end-to-end camera trace. We will approve expansion to revision C, continue with revisions A and B only, or stop and revise the abstraction. We will inspect every excluded candidate reason and every obligation marked INCOMPLETE. A syntactically valid mask is not evidence of an intentional placement. I will publish the checkpoint decision, accepted risks, and owners by 17:30, with no oral-only exceptions.",
+          "ko": "architecture checkpoint는 2026년 12월 16일 수요일 15:30 한국 표준시입니다. Mina, Owen, Priya, Lucas가 필수 참석자입니다. 자료에는 schema version 1, converted manifest 2개, resolver proof graph, generated artifact digest, boot record, 첫 static-case result, end-to-end camera trace 하나가 포함되어야 합니다. revision C로 확대, revision A와 B만 계속, abstraction 수정 후 재시작 중 하나를 결정합니다. 모든 excluded candidate reason과 INCOMPLETE로 표시된 obligation을 검토합니다. syntactically valid mask는 intentional placement의 증거가 아닙니다. oral-only exception 없이 17:30까지 checkpoint decision, accepted risk, owner를 게시하겠습니다."
+        },
+        {
+          "speaker": "Owen Blake",
+          "en": "The technical rehearsal is Wednesday at 11:00 Korea Standard Time. Priya will change a ten-core manifest to nine cores without editing policy. I will show deterministic re-resolution and a rejected raw mask. Lucas will boot one matching artifact, one stale packaging fragment, and one build with missing thermal evidence. Mina will verify that the results are PASS, STRUCTURAL_FAIL, and INCOMPLETE respectively. We will then offline the primary housekeeping CPU during camera and storage load and confirm that runtime migration selects only a preapproved alternative with a signed transition receipt. The rehearsal passes only if every verdict includes the exact violated claim, evidence reference, and responsible artifact. A generic red status without an explanation does not meet the pilot goal.",
+          "ko": "technical rehearsal은 수요일 11:00 한국 표준시입니다. Priya는 policy를 편집하지 않고 10-core manifest를 9-core로 바꿉니다. 저는 deterministic re-resolution과 rejected raw mask를 보여 줍니다. Lucas는 matching artifact, stale packaging fragment, missing thermal evidence build를 각각 boot합니다. Mina는 결과가 각각 PASS, STRUCTURAL_FAIL, INCOMPLETE인지 확인합니다. 이후 camera와 storage load 중 primary housekeeping CPU를 offline하고 runtime migration이 signed transition receipt와 함께 preapproved alternative만 선택하는지 확인합니다. 모든 verdict가 정확한 violated claim, evidence reference, responsible artifact를 포함해야 rehearsal이 통과합니다. 설명 없는 generic red status는 pilot 목표를 충족하지 못합니다."
+        },
+        {
+          "speaker": "Priya Nair",
+          "en": "Before the checkpoint, I will also run a provenance census across every active product branch. The census lists each interrupt policy, its current authority, generator path, last reviewer, hardware scope, and whether a semantic owner exists. Unknown ownership becomes a migration blocker, not an invitation to copy the newest file. We expect about 140 policy fragments, but the count itself is not a success metric. Closure requires every surviving fragment to be generated from the canonical result or explicitly retired. I will publish daily deltas so the meeting can distinguish real conversion from files that were merely renamed or moved.",
+          "ko": "checkpoint 전에 모든 active product branch를 대상으로 provenance census도 실행하겠습니다. census는 각 interrupt policy, 현재 authority, generator path, last reviewer, hardware scope, semantic owner 존재 여부를 나열합니다. unknown ownership은 newest file을 복사하라는 뜻이 아니라 migration blocker가 됩니다. 약 140개 policy fragment를 예상하지만 count 자체는 success metric이 아닙니다. surviving fragment가 모두 canonical result에서 생성되거나 명시적으로 retire되어야 closure입니다. file 이름 변경이나 이동을 실제 conversion과 구분할 수 있도록 daily delta를 게시하겠습니다."
+        }
+      ]
+    }
+  ],
+  "expressions": [
+    {
+      "phrase": "Average load hides the collision",
+      "meaning_ko": "average load가 충돌을 숨긴다",
+      "usage_ko": "평균이 순간 병목을 가릴 때",
+      "example": "Average load hides the collision because the remaining cores are idle.",
+      "practice": "Average throughput hides the collision."
+    },
+    {
+      "phrase": "stop treating raw CPU numbers as configuration authority",
+      "meaning_ko": "raw CPU number를 설정 권위로 취급하지 않다",
+      "usage_ko": "설정 원본을 개선할 때",
+      "example": "I propose that we stop treating raw CPU numbers as configuration authority.",
+      "practice": "We should stop treating copied IDs as configuration authority."
+    },
+    {
+      "phrase": "evidence at three layers",
+      "meaning_ko": "세 계층의 증거",
+      "usage_ko": "검증 범위를 구조화할 때",
+      "example": "We need evidence at three layers: generated-policy equivalence before signing, boot-time confirmation of the resolved map, and workload traces that link interrupt service time to frame deadlines.",
+      "practice": "The review needs evidence at three layers."
+    },
+    {
+      "phrase": "Averages are supporting context only",
+      "meaning_ko": "평균은 보조 맥락일 뿐이다",
+      "usage_ko": "tail 지표를 강조할 때",
+      "example": "Averages are supporting context only.",
+      "practice": "Averages are supporting context only; tails decide the gate."
+    },
+    {
+      "phrase": "Silent fallback to a numeric mask is out of scope and prohibited",
+      "meaning_ko": "numeric mask로의 silent fallback은 범위 밖이며 금지된다",
+      "usage_ko": "암묵적 예외를 금지할 때",
+      "example": "Silent fallback to a numeric mask is out of scope and prohibited.",
+      "practice": "Silent fallback to a cached value is out of scope and prohibited."
+    },
+    {
+      "phrase": "A mismatch blocks performance qualification",
+      "meaning_ko": "mismatch가 성능 적격성을 차단한다",
+      "usage_ko": "검증 gate를 말할 때",
+      "example": "A mismatch blocks performance qualification, even if Linux can boot.",
+      "practice": "A digest mismatch blocks performance qualification."
+    },
+    {
+      "phrase": "does not authorize migration by itself",
+      "meaning_ko": "그 자체로 migration을 허가하지 않는다",
+      "usage_ko": "조건 하나만으로 전환하지 않을 때",
+      "example": "A CPU becoming online does not authorize migration by itself.",
+      "practice": "A service restart does not authorize migration by itself."
+    },
+    {
+      "phrase": "I disagree with making",
+      "meaning_ko": "~로 만드는 데 반대한다",
+      "usage_ko": "이견을 명확히 제시할 때",
+      "example": "I disagree with making a build fail whenever one measured capability falls below its reference threshold.",
+      "practice": "I disagree with making every warning a hard failure."
+    },
+    {
+      "phrase": "missing measurement cannot become a pass",
+      "meaning_ko": "누락된 measurement를 pass로 만들 수 없다",
+      "usage_ko": "증거 누락을 처리할 때",
+      "example": "However, I agree that missing measurement cannot become a pass.",
+      "practice": "Missing measurement cannot become a pass."
+    },
+    {
+      "phrase": "The counterevidence supports that boundary",
+      "meaning_ko": "반증이 그 경계를 지지한다",
+      "usage_ko": "실험으로 정책을 확정할 때",
+      "example": "The counterevidence supports that boundary.",
+      "practice": "The counterevidence supports that boundary between structure and qualification."
+    },
+    {
+      "phrase": "cannot repair a false topology premise",
+      "meaning_ko": "잘못된 topology 전제를 고칠 수 없다",
+      "usage_ko": "측정의 한계를 말할 때",
+      "example": "Performance evidence can close an obligation; it cannot repair a false topology premise.",
+      "practice": "More testing cannot repair a false topology premise."
+    },
+    {
+      "phrase": "Decision recorded",
+      "meaning_ko": "결정을 기록함",
+      "usage_ko": "합의를 확정할 때",
+      "example": "Decision recorded.",
+      "practice": "Decision recorded: structural proof remains mandatory."
+    },
+    {
+      "phrase": "cannot tune against moving targets",
+      "meaning_ko": "움직이는 target에 맞춰 tuning할 수 없다",
+      "usage_ko": "기준을 고정할 때",
+      "example": "I will publish approved reference workloads and their exact versions so teams cannot tune against moving targets.",
+      "practice": "Freeze the inputs so teams cannot tune against moving targets."
+    },
+    {
+      "phrase": "aggregate dashboards alone are not sufficient evidence",
+      "meaning_ko": "aggregate dashboard만으로 충분한 증거가 아니다",
+      "usage_ko": "원시 증거를 요구할 때",
+      "example": "I will retain traces for every failure and a random 5 percent of passes; aggregate dashboards alone are not sufficient evidence.",
+      "practice": "Aggregate dashboards alone are not sufficient evidence for closure."
+    },
+    {
+      "phrase": "A syntactically valid mask is not evidence of an intentional placement",
+      "meaning_ko": "문법상 valid mask가 의도된 배치의 증거는 아니다",
+      "usage_ko": "형식 검증과 의미 검증을 구분할 때",
+      "example": "A syntactically valid mask is not evidence of an intentional placement.",
+      "practice": "A valid identifier is not evidence of intentional ownership."
+    }
+  ]
+}
