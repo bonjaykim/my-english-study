@@ -7,3 +7,5 @@ button,select{font:inherit}button{cursor:pointer}button:focus-visible,select:foc
 .library-shortcuts a.track-shortcut{background:var(--mint);border-color:var(--mint);color:var(--bg);font-weight:800}.library-shortcuts a.track-shortcut strong{display:inline-grid;place-items:center;min-width:24px;margin:0 2px;padding:0 6px;border-radius:7px;background:rgba(7,17,31,.16)}.library-shortcuts a.track-shortcut:hover{color:var(--bg);filter:brightness(1.08)}
 .topic-group{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:22px 0 12px;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.topic-group:first-of-type{margin-top:6px}.topic-group a{font-size:13px;letter-spacing:0;text-transform:none;text-decoration:none}
 @media(max-width:720px){.primary-nav a{padding:8px 10px}}
+.video-frame{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:18px;background:#000;margin:8px 0 10px}.segment-ko summary{font-size:13px;font-weight:700;margin:12px 0 4px}.segment-ko p{color:var(--muted)!important}.lesson h3 small{font-size:14px;font-weight:400}
+@media(max-width:720px){.primary-nav{flex-wrap:wrap}}

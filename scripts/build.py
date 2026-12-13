@@ -34,6 +34,19 @@ TRACKS = {
     'business': ('Business English', 'business/index.html', BUSINESS_TOPICS),
     'system': ('System SW', 'systemsw/index.html', SYSTEM_TOPICS),
 }
+VIDEO_TOPICS = {
+    'tech': ('기술·AI', 'Technology & AI', '기술, 소프트웨어, 인공지능과 미래'),
+    'science': ('과학·자연', 'Science & nature', '과학 연구, 우주, 환경과 자연'),
+    'business': ('비즈니스·경제', 'Business & economy', '창업, 경영, 경제와 투자'),
+    'career': ('커리어·리더십', 'Career & leadership', '일하는 방식, 리더십, 협업과 소통'),
+    'psychology': ('심리·자기계발', 'Mind & growth', '습관, 동기, 감정과 자기계발'),
+    'health': ('건강·라이프', 'Health & life', '몸과 마음의 건강, 생활 방식'),
+    'society': ('사회·문화', 'Society & culture', '사회 이슈, 역사, 문화와 예술'),
+    'education': ('교육·학습', 'Education & learning', '배움, 언어, 교육 방법'),
+}
+VIDEO_LEVELS = ('B1', 'B2', 'C1', 'C2')
+VIDEO_PLATFORMS = {'youtube': 'YouTube', 'ted': 'TED', 'other': 'Video'}
+SAFE_SUBJECT = r'[A-Za-z0-9][A-Za-z0-9 ,()&\'?!.:-]{0,100}'
 
 def topic_key(lesson):
     return lesson.get('topic', 'projects')
@@ -76,8 +89,9 @@ def validate(lesson):
 def document(title, body, prefix='', search=False, current='business'):
     mark = lambda name: ' aria-current="page"' if current == name else ''
     home_current, business_current, system_current = mark('home'), mark('business'), mark('system')
-    daily_current = mark('daily')
-    return f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07111f"><title>{escape(title)} · My English Study</title><link rel="stylesheet" href="{prefix}assets/style.css">{f'<script defer src="{prefix}assets/search.js"></script>' if search else ''}</head><body><header><a class="brand" href="{prefix}index.html"><span class="mark" aria-hidden="true">En</span><span><strong>My English Study</strong><small>매일 만나는 비즈니스 영어</small></span></a><nav class="primary-nav" aria-label="주요 메뉴"><a href="{prefix}index.html"{home_current}>학습 보관함</a><a href="{prefix}business/index.html"{business_current}>Business English</a><a href="{prefix}systemsw/index.html"{system_current}>System SW</a><a href="{prefix}daily/index.html"{daily_current}>일상 영어 연습</a></nav></header>{body}<footer>영문 대본 → 한국어 번역 → 핵심 표현 · 읽기 시간은 분당 120단어 기준의 추정치입니다.</footer></body></html>'''
+    daily_current, video_current = mark('daily'), mark('video')
+    script = {True: 'search.js', 'video': 'video.js'}.get(search)
+    return f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07111f"><title>{escape(title)} · My English Study</title><link rel="stylesheet" href="{prefix}assets/style.css">{f'<script defer src="{prefix}assets/{script}"></script>' if script else ''}</head><body><header><a class="brand" href="{prefix}index.html"><span class="mark" aria-hidden="true">En</span><span><strong>My English Study</strong><small>매일 만나는 비즈니스 영어</small></span></a><nav class="primary-nav" aria-label="주요 메뉴"><a href="{prefix}index.html"{home_current}>학습 보관함</a><a href="{prefix}business/index.html"{business_current}>Business English</a><a href="{prefix}systemsw/index.html"{system_current}>System SW</a><a href="{prefix}daily/index.html"{daily_current}>일상 영어 연습</a><a href="{prefix}video/index.html"{video_current}>영상 학습</a></nav></header>{body}<footer>영문 대본 → 한국어 번역 → 핵심 표현 · 읽기 시간은 분당 120단어 기준의 추정치입니다.</footer></body></html>'''
 
 def filename(lesson):
     return f"{lesson['date']} {lesson['subject']}.html"
@@ -179,6 +193,93 @@ def daily_pages(target):
     body = '<main class="library"><section class="browse-section"><p class="eyebrow">DAILY ENGLISH</p><h1>일상 영어 연습</h1><p class="muted">나의 일상을 영어와 한국어로 익히고 핵심 표현을 연습하세요.</p><div class="cards">' + ''.join(cards) + '</div></section></main>'
     (target / 'daily/index.html').write_text(document('Daily English', body, '../', current='daily'), encoding='utf-8')
 
+def validate_video(lesson):
+    date.fromisoformat(lesson['date'])
+    assert lesson['category'] == 'video', 'Unsupported category'
+    assert re.fullmatch(r'\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*', lesson['id']) and lesson['id'].startswith(lesson['date']), 'id must be YYYY-MM-DD-slug'
+    assert lesson['topic'] in VIDEO_TOPICS, 'Unknown video topic'
+    assert lesson['level'] in VIDEO_LEVELS, 'Unknown level'
+    assert re.fullmatch(SAFE_SUBJECT, lesson['subject']), 'Unsafe subject'
+    assert all(isinstance(lesson[k], str) and lesson[k].strip() for k in ('title_ko', 'summary_ko'))
+    source = lesson['source']
+    assert source['platform'] in VIDEO_PLATFORMS, 'Unknown platform'
+    assert re.match(r'https?://', source['url']) and source['title'].strip(), 'Missing source'
+    assert len(lesson['segments']) >= 3, 'Expected 3 or more segments'
+    words = 0
+    for segment in lesson['segments']:
+        assert re.fullmatch(r'(\d+:)?\d{1,2}:\d{2}', segment['start']), 'Segment start must be mm:ss'
+        assert segment['title_en'].strip() and segment['title_ko'].strip(), 'Missing segment title'
+        assert segment['en'].strip() and re.search(r'[가-힣]', segment['ko']), 'Missing bilingual segment'
+        words += len(re.findall(r"\b[\w]+(?:['’-][\w]+)*\b", segment['en']))
+    assert 8 <= len(lesson['expressions']) <= 20, 'Expected 8-20 expressions'
+    texts = [s['en'] for s in lesson['segments']]
+    transcript = ' '.join(texts).lower()
+    for expression in lesson['expressions']:
+        assert all(isinstance(expression[k], str) and expression[k].strip() for k in ('phrase', 'meaning_ko', 'usage_ko', 'example', 'example_ko', 'practice'))
+        assert expression['phrase'].lower() in transcript, f'Expression absent from transcript: {expression["phrase"]}'
+        assert expression['phrase'].lower() in expression['example'].lower(), f'Example missing expression: {expression["phrase"]}'
+        assert any(expression['example'] in text for text in texts), f'Example must quote the transcript: {expression["example"]}'
+    return words
+
+def video_lessons():
+    lessons = []
+    for path in sorted((ROOT / 'data/video').glob('*.json'), reverse=True):
+        lesson = json.loads(path.read_text(encoding='utf-8'))
+        assert path.stem == lesson['id'], f'{path.name}: filename/id mismatch'
+        lessons.append((lesson, validate_video(lesson)))
+    return lessons
+
+def video_player(source):
+    if source['platform'] == 'youtube':
+        match = re.search(r'(?:v=|youtu\.be/|embed/|shorts/)([\w-]{11})', source['url'])
+        if match:
+            return f'https://www.youtube-nocookie.com/embed/{match[1]}'
+    if source['platform'] == 'ted':
+        match = re.search(r'ted\.com/talks/([\w-]+)', source['url'])
+        if match:
+            return f'https://embed.ted.com/talks/{match[1]}'
+    return None
+
+def timestamp_link(source, start):
+    if source['platform'] != 'youtube':
+        return None
+    total = 0
+    for part in start.split(':'):
+        total = total * 60 + int(part)
+    return f"{source['url']}{'&' if '?' in source['url'] else '?'}t={total}"
+
+def video_page(lesson, words):
+    e, source = escape, lesson['source']
+    segments = []
+    for segment in lesson['segments']:
+        link = timestamp_link(source, segment['start'])
+        stamp = f'<a href="{e(link)}" target="_blank" rel="noopener">▶ {e(segment["start"])}</a>' if link else e(segment['start'])
+        segments.append(f'<h3>{e(segment["title_en"])} <small>· {e(segment["title_ko"])}</small></h3><div class="turn"><div class="speaker">{stamp}</div><div><p lang="en">{e(segment["en"])}</p><details class="segment-ko"><summary>한국어 번역 보기</summary><p lang="ko">{e(segment["ko"])}</p></details></div></div>')
+    expressions = ''.join(f'<article class="expression"><h3 lang="en">{e(x["phrase"])}</h3><p><strong>{e(x["meaning_ko"])}</strong> · {e(x["usage_ko"])}</p><p class="example" lang="en">{e(x["example"])}</p><p class="muted">{e(x["example_ko"])}</p><p><span class="muted">응용 연습</span><br><span lang="en">{e(x["practice"])}</span></p></article>' for x in lesson['expressions'])
+    player = video_player(source)
+    embed = f'<iframe class="video-frame" src="{e(player)}" title="{e(source["title"])}" allow="encrypted-media; picture-in-picture; fullscreen" loading="lazy" allowfullscreen></iframe>' if player else ''
+    meta = ' · '.join(e(str(x)) for x in (VIDEO_PLATFORMS[source['platform']], source.get('speaker'), source.get('duration')) if x)
+    tags = ''.join(f'<span class="tag">#{e(tag)}</span>' for tag in lesson.get('tags', []))
+    topic = VIDEO_TOPICS[lesson['topic']]
+    body = f'''<main class="lesson"><a class="back-link" href="index.html?topic={lesson['topic']}">← {e(topic[0])} 영상 목록</a><p class="eyebrow">VIDEO / {e(lesson['date'])} / {e(topic[1])} / {e(lesson['level'])}</p><h1 lang="en">{e(lesson['subject'])}</h1><p>{e(lesson['title_ko'])}</p><div class="intro"><p>{e(lesson['summary_ko'])}</p><p class="muted">원본: <a href="{e(source['url'])}" target="_blank" rel="noopener" lang="en">{e(source['title'])}</a> · {meta} · {words:,}단어</p><div class="tags">{tags}</div></div>{embed}<nav aria-label="학습 구간"><a href="#transcript">영문 자막·번역</a><a href="#expressions">주요 구문</a></nav><section id="transcript"><h2>01 / Transcript & 번역</h2>{''.join(segments)}</section><section id="expressions"><h2>02 / Key expressions</h2>{expressions}</section></main>'''
+    return document(lesson['subject'], body, '../', current='video')
+
+def video_pages(target, lessons):
+    (target / 'video').mkdir(parents=True, exist_ok=True)
+    e = escape
+    counts = {key: sum(lesson['topic'] == key for lesson, _ in lessons) for key in VIDEO_TOPICS}
+    cards = []
+    for lesson, words in lessons:
+        (target / 'video' / f"{lesson['id']}.html").write_text(video_page(lesson, words), encoding='utf-8')
+        source, topic = lesson['source'], VIDEO_TOPICS[lesson['topic']]
+        haystack = ' '.join([*topic[:2], lesson['subject'], lesson['title_ko'], lesson['summary_ko'], source['title'], source.get('speaker') or '', *lesson.get('tags', []), *[x['phrase'] for x in lesson['expressions']]]).lower()
+        link = f"{lesson['id']}.html"
+        cards.append(f'''<article class="card" data-date="{lesson['date']}" data-topic="{lesson['topic']}" data-level="{lesson['level']}" data-search="{e(haystack, quote=True)}"><div class="card-meta"><span class="topic-badge">{e(topic[0])}</span><time datetime="{lesson['date']}">{VIDEO_PLATFORMS[source['platform']]} · {lesson['level']} · {lesson['date']}</time></div><h3><a href="{link}">{e(lesson['title_ko'])}</a></h3><p class="english-title" lang="en">{e(lesson['subject'])}</p><p class="muted">{e(lesson['summary_ko'])}</p><div class="card-bottom"><span>{words:,}단어 · 구문 {len(lesson['expressions'])}개</span><a href="{link}">학습하기 ↗</a></div></article>''')
+    buttons = ''.join(f'<button type="button" class="topic-choice" data-filter-topic="{key}" aria-pressed="false"><span>{e(label)}</span><small>{counts[key]:02d}</small><em lang="en">{e(english)}</em></button>' for key, (label, english, _) in VIDEO_TOPICS.items())
+    levels = ''.join(f'<option value="{level}">{level}</option>' for level in VIDEO_LEVELS)
+    body = f'''<main class="library"><section class="library-hero"><div><p class="eyebrow">VIDEO SUBTITLE TRACK</p><h1>좋은 영상의 자막으로,<br>살아 있는 영어를.</h1><p class="muted">YouTube·TED 영상의 영문 자막을 한국어 번역, 주요 구문과 함께 학습하세요.</p><div class="hero-stats"><span><strong>{len(lessons):02d}</strong> 영상 자료</span><span><strong>{sum(n > 0 for n in counts.values()):02d}</strong> 분류</span></div></div></section><section class="topic-section" aria-labelledby="topic-heading"><div class="section-head"><div><p class="eyebrow">01 / PICK A TOPIC</p><h2 id="topic-heading">어떤 주제의 영상을 볼까요?</h2></div><button type="button" class="text-button" id="all-topics" aria-pressed="true">모든 주제 보기</button></div><div class="topic-grid">{buttons}</div></section><section class="browse-section"><div class="section-head"><div><p class="eyebrow">02 / VIDEO LIBRARY</p><h2>영상 학습 보관함</h2></div><p class="muted" id="count" role="status" aria-live="polite">{len(lessons)}개의 학습 자료</p></div><div class="filter-bar"><label class="sr-only" for="search">제목·연사·구문 검색</label><input id="search" type="search" placeholder="제목, 연사, 태그, 영어 구문 검색" autocomplete="off"><label class="sr-only" for="level">난이도</label><select id="level"><option value="">전체 난이도</option>{levels}</select></div><div class="cards" style="margin-top:16px">{''.join(cards)}</div><p class="empty" id="empty" {'hidden' if lessons else ''}>조건에 맞는 영상 자료가 없습니다. 영상 자막 스킬로 첫 자료를 만들어 보세요.</p></section></main>'''
+    (target / 'video/index.html').write_text(document('Video English', body, '../', search='video', current='video'), encoding='utf-8')
+
 def build(output=None):
     target = Path(output).resolve() if output else ROOT
     lessons = []
@@ -186,6 +287,7 @@ def build(output=None):
         lesson = json.loads(path.read_text(encoding='utf-8'))
         assert path.stem == lesson['date'], 'Source filename/date mismatch'
         lessons.append((lesson, validate(lesson)))
+    videos = video_lessons()
     # Validate every source before writing any public files.
     (target / 'business').mkdir(parents=True, exist_ok=True)
     if target != ROOT:
@@ -197,8 +299,9 @@ def build(output=None):
     (target / 'systemsw').mkdir(parents=True, exist_ok=True)
     (target / 'systemsw/index.html').write_text(index_page(lessons, '../', 'system'), encoding='utf-8')
     daily_pages(target)
+    video_pages(target, videos)
     (target / '.nojekyll').touch()
-    print(f'Built {len(lessons)} validated lesson(s) in {target}')
+    print(f'Built {len(lessons)} validated lesson(s) and {len(videos)} video lesson(s) in {target}')
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()

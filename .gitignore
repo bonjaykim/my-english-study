@@ -4,3 +4,7 @@ __pycache__/
 .local/
 dist/
 *.log
+# Installed copies of skills/<tool>/video-to-lesson (python scripts/install_skill.py)
+.claude/skills/video-to-lesson/
+.agents/skills/video-to-lesson/
+.grok/skills/video-to-lesson/
